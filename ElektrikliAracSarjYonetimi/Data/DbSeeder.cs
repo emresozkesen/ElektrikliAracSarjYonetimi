@@ -1,0 +1,282 @@
+using ElektrikliAracSarjYonetimi.Models;
+using Microsoft.EntityFrameworkCore;
+
+namespace ElektrikliAracSarjYonetimi.Data;
+
+/// <summary>
+/// MSSQL bağlantısı kurulduğunda veritabanını ve 30 tabloyu otomatik oluşturup
+/// örnek verilerle besleyen yardımcı sınıf.
+/// </summary>
+public static class DbSeeder
+{
+    public static async Task InitializeAsync(SarjYonetimDbContext db, CancellationToken cancellationToken = default)
+    {
+        // Veritabanı ve 30 tablo yoksa Code-First şemasına göre oluşturur.
+        await db.Database.EnsureCreatedAsync(cancellationToken);
+
+        // Çakışan rezervasyonları engelleyen trigger MSSQL üzerinde yoksa oluştur.
+        const string triggerSql = @"
+IF OBJECT_ID(N'dbo.TR_SarjRezervasyonlari_CakismaEngelle', N'TR') IS NULL
+BEGIN
+    EXEC(N'
+    CREATE TRIGGER dbo.TR_SarjRezervasyonlari_CakismaEngelle
+    ON dbo.SarjRezervasyonlari
+    AFTER INSERT, UPDATE
+    AS
+    BEGIN
+        SET NOCOUNT ON;
+        IF EXISTS (
+            SELECT 1
+            FROM inserted i
+            INNER JOIN dbo.SarjRezervasyonlari r
+                ON r.MakineID = i.MakineID
+               AND r.RezervasyonID <> i.RezervasyonID
+               AND r.RezervasyonDurumu = N''Aktif''
+               AND i.RezervasyonDurumu = N''Aktif''
+               AND i.BaslangicTarihi < r.BitisTarihi
+               AND i.BitisTarihi > r.BaslangicTarihi
+        )
+        BEGIN
+            RAISERROR(N''Seçilen şarj makinesi için belirtilen tarih aralığında çakışan aktif bir rezervasyon bulunmaktadır.'', 16, 1);
+            ROLLBACK TRANSACTION;
+            RETURN;
+        END
+    END');
+END";
+        await db.Database.ExecuteSqlRawAsync(triggerSql, cancellationToken);
+
+        if (await db.IstasyonKonumlari.AnyAsync(cancellationToken))
+            return;
+
+        var konumlar = new[]
+        {
+            new IstasyonKonumu { Il = "İstanbul", Ilce = "Beşiktaş", Adres = "Levazım Mah. Koru Sok. No:2 Zorlu Center Otopark", Enlem = 41.066200m, Boylam = 29.017400m },
+            new IstasyonKonumu { Il = "Ankara", Ilce = "Çankaya", Adres = "Mustafa Kemal Mah. Dumlupınar Blv. No:274 Enerji Plaza", Enlem = 39.910200m, Boylam = 32.775500m },
+            new IstasyonKonumu { Il = "İzmir", Ilce = "Bornova", Adres = "Kazımdirik Mah. Ankara Cad. No:120 Ege Enerji Hub", Enlem = 38.458100m, Boylam = 27.213400m },
+            new IstasyonKonumu { Il = "Bursa", Ilce = "Nilüfer", Adres = "Odunluk Mah. İzmir Yolu Cad. No:88", Enlem = 40.211600m, Boylam = 28.983400m },
+            new IstasyonKonumu { Il = "Antalya", Ilce = "Muratpaşa", Adres = "Şirinyalı Mah. Lara Cad. No:145", Enlem = 36.854800m, Boylam = 30.742900m }
+        };
+        db.IstasyonKonumlari.AddRange(konumlar);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var istasyonlar = new[]
+        {
+            new Istasyon { IstasyonAdi = "YİM Zorlu Center Ultra Hub", IstasyonDurumu = "Aktif", IstasyonKonumID = konumlar[0].KonumID, Aciklama = "7/24 açık, kapalı otopark içi ultra hızlı DC ve AC üniteler." },
+            new Istasyon { IstasyonAdi = "YİM Ankara Enerji Meydanı", IstasyonDurumu = "Aktif", IstasyonKonumID = konumlar[1].KonumID, Aciklama = "Şehirlerarası geçiş güzergahında yüksek güçlü 300 kW şarj alanı." },
+            new Istasyon { IstasyonAdi = "YİM İzmir Bornova İstasyonu", IstasyonDurumu = "Aktif", IstasyonKonumID = konumlar[2].KonumID, Aciklama = "Güneş enerjisi destekli hibrit hızlı şarj noktası." },
+            new Istasyon { IstasyonAdi = "YİM Bursa Nilüfer Hub", IstasyonDurumu = "Aktif", IstasyonKonumID = konumlar[3].KonumID, Aciklama = "AVM otoparkı girişinde hızlı şarj noktası." },
+            new Istasyon { IstasyonAdi = "YİM Antalya Lara Sahil", IstasyonDurumu = "Bakımda", IstasyonKonumID = konumlar[4].KonumID, Aciklama = "Yeni nesil 180 kW ünite yükseltme çalışması devam etmektedir." }
+        };
+        db.Istasyonlar.AddRange(istasyonlar);
+        await db.SaveChangesAsync(cancellationToken);
+
+        db.IstasyonMap.AddRange(
+            new IstasyonMap { IstasyonID = istasyonlar[0].IstasyonID, MapLink = "https://maps.google.com/?q=41.066200,29.017400" },
+            new IstasyonMap { IstasyonID = istasyonlar[1].IstasyonID, MapLink = "https://maps.google.com/?q=39.910200,32.775500" },
+            new IstasyonMap { IstasyonID = istasyonlar[2].IstasyonID, MapLink = "https://maps.google.com/?q=38.458100,27.213400" },
+            new IstasyonMap { IstasyonID = istasyonlar[3].IstasyonID, MapLink = "https://maps.google.com/?q=40.211600,28.983400" },
+            new IstasyonMap { IstasyonID = istasyonlar[4].IstasyonID, MapLink = "https://maps.google.com/?q=36.854800,30.742900" }
+        );
+
+        var tipler = new[]
+        {
+            new SarjTipi { SarjTipiAdi = "AC Type-2 (22 kW)", Aciklama = "Şehir içi ve AVM otoparkları için dengeli alternatif akım şarjı." },
+            new SarjTipi { SarjTipiAdi = "DC Hızlı Şarj (60 kW)", Aciklama = "Orta hızlı doğru akım şarj çözümü." },
+            new SarjTipi { SarjTipiAdi = "DC Ultra Hızlı (180 kW)", Aciklama = "Uzun yol ve hızlı dolum için yüksek güçlü CCS2 şarj ünitesi." },
+            new SarjTipi { SarjTipiAdi = "DC HyperCharge (300 kW)", Aciklama = "Yeni nesil 800V mimarili araçlar için ultra hızlı enerji aktarımı." }
+        };
+        db.SarjTipleri.AddRange(tipler);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var urunler = new[]
+        {
+            new Urun { UrunAdi = "VoltBox AC-22 Duvar Tipi Ünite", SarjTipiID = tipler[0].SarjTipiID, ElektrikTuru = "AC", UrunAciklama = "Ev, site ve iş yeri otoparkları için akıllı RFID destekli 22 kW AC şarj cihazı." },
+            new Urun { UrunAdi = "PowerFlow DC-60 Kompakt Ünite", SarjTipiID = tipler[1].SarjTipiID, ElektrikTuru = "DC", UrunAciklama = "Filo ve ticari noktalar için çift soketli 60 kW DC hızlı şarj istasyonu." },
+            new Urun { UrunAdi = "HyperGrid DC-180 Çift Çıkışlı", SarjTipiID = tipler[2].SarjTipiID, ElektrikTuru = "DC", UrunAciklama = "Dinamik yük dengelemeli, dokunmatik ekranlı 180 kW DC şarj ünitesi." },
+            new Urun { UrunAdi = "UltraVolt DC-300 Sıvı Soğutmalı", SarjTipiID = tipler[3].SarjTipiID, ElektrikTuru = "DC", UrunAciklama = "Otoyol dinlenme tesisleri için 300 kW sıvı soğutmalı süper hızlı şarj kulesi." }
+        };
+        db.Urunler.AddRange(urunler);
+        await db.SaveChangesAsync(cancellationToken);
+
+        db.UrunMedia.AddRange(
+            new UrunMedia { UrunID = urunler[0].UrunID, MediaLink = "/assets/products/voltbox-ac22.svg", MediaTuru = "Görsel" },
+            new UrunMedia { UrunID = urunler[1].UrunID, MediaLink = "/assets/products/powerflow-dc60.svg", MediaTuru = "Görsel" },
+            new UrunMedia { UrunID = urunler[2].UrunID, MediaLink = "/assets/products/hypergrid-dc180.svg", MediaTuru = "Görsel" },
+            new UrunMedia { UrunID = urunler[3].UrunID, MediaLink = "/assets/products/ultravolt-dc300.svg", MediaTuru = "Görsel" }
+        );
+
+        db.UrunFiyatlari.AddRange(
+            new UrunFiyati { UrunID = urunler[0].UrunID, Fiyat = 38500m, BaslangicTarihi = new DateTime(2026, 1, 1) },
+            new UrunFiyati { UrunID = urunler[1].UrunID, Fiyat = 420000m, BaslangicTarihi = new DateTime(2026, 1, 1) },
+            new UrunFiyati { UrunID = urunler[2].UrunID, Fiyat = 890000m, BaslangicTarihi = new DateTime(2026, 1, 1) },
+            new UrunFiyati { UrunID = urunler[3].UrunID, Fiyat = 1450000m, BaslangicTarihi = new DateTime(2026, 1, 1) }
+        );
+
+        var kampanyalar = new[]
+        {
+            new Kampanya { KampanyaBaslik = "Gece Tarifesi ile %20 Yeşil Enerji İndirimi", KampanyaBaslangicTarihi = new DateTime(2026, 10, 1), KampanyaBitisTarihi = new DateTime(2027, 3, 31), KampanyaDurumu = "Aktif" },
+            new Kampanya { KampanyaBaslik = "İlk DC Ultra Hızlı Şarjında %15 Hoş Geldin İndirimi", KampanyaBaslangicTarihi = new DateTime(2026, 9, 1), KampanyaBitisTarihi = new DateTime(2027, 6, 30), KampanyaDurumu = "Aktif" },
+            new Kampanya { KampanyaBaslik = "Kurumsal Filo İş Ortaklığı Avantajı", KampanyaBaslangicTarihi = new DateTime(2026, 1, 1), KampanyaBitisTarihi = new DateTime(2027, 12, 31), KampanyaDurumu = "Aktif" }
+        };
+        db.Kampanyalar.AddRange(kampanyalar);
+        await db.SaveChangesAsync(cancellationToken);
+
+        db.KampanyaDetaylari.AddRange(
+            new KampanyaDetayi { KampanyaID = kampanyalar[0].KampanyaID, KampanyaMetni = "00:00 - 06:00 saatleri arasında yapılan tüm AC ve DC şarjlarda %20 indirim uygulanır.", IndirimKuponKodu = "GECE20", IndirimOrani = 20m },
+            new KampanyaDetayi { KampanyaID = kampanyalar[1].KampanyaID, KampanyaMetni = "Yeni üyelerin ilk 180 kW veya 300 kW DC şarj işleminde anında %15 indirim.", IndirimKuponKodu = "HOSGELDIN15", IndirimOrani = 15m },
+            new KampanyaDetayi { KampanyaID = kampanyalar[2].KampanyaID, KampanyaMetni = "5 ve üzeri elektrikli araca sahip kurumsal filolara aylık faturalamada %12 avantaj.", IndirimKuponKodu = "FILO12", IndirimOrani = 12m }
+        );
+
+        var kullanicilar = new[]
+        {
+            new Kullanici { KullaniciAdi = "Ahmet", KullaniciSoyadi = "Yılmaz", KullaniciTelefon = "05321112233", KullaniciEposta = "ahmet.yilmaz@example.com", ParolaHash = "AQAAAAIAAYagAAAAEExampleHashedPassword01" },
+            new Kullanici { KullaniciAdi = "Zeynep", KullaniciSoyadi = "Kaya", KullaniciTelefon = "05334445566", KullaniciEposta = "zeynep.kaya@example.com", ParolaHash = "AQAAAAIAAYagAAAAEExampleHashedPassword02" },
+            new Kullanici { KullaniciAdi = "Mehmet", KullaniciSoyadi = "Demir", KullaniciTelefon = "05427778899", KullaniciEposta = "mehmet.demir@example.com", ParolaHash = "AQAAAAIAAYagAAAAEExampleHashedPassword03" }
+        };
+        db.Kullanicilar.AddRange(kullanicilar);
+        await db.SaveChangesAsync(cancellationToken);
+
+        db.KullaniciKayitlari.AddRange(
+            new KullaniciKaydi { KullaniciID = kullanicilar[0].KullaniciID, OnayDurumu = "Onaylandı" },
+            new KullaniciKaydi { KullaniciID = kullanicilar[1].KullaniciID, OnayDurumu = "Onaylandı" },
+            new KullaniciKaydi { KullaniciID = kullanicilar[2].KullaniciID, OnayDurumu = "Onaylandı" }
+        );
+
+        var araclar = new[]
+        {
+            new Arac { KullaniciID = kullanicilar[0].KullaniciID, AracMarkasi = "Togg", AracModel = "T10X V2 Uzun Menzil", Plaka = "34 ZES 1923" },
+            new Arac { KullaniciID = kullanicilar[1].KullaniciID, AracMarkasi = "Tesla", AracModel = "Model Y Long Range", Plaka = "06 EV 2026" },
+            new Arac { KullaniciID = kullanicilar[2].KullaniciID, AracMarkasi = "BMW", AracModel = "iX1 xDrive30", Plaka = "35 EGE 450" }
+        };
+        db.Araclar.AddRange(araclar);
+        await db.SaveChangesAsync(cancellationToken);
+
+        db.FavoriIstasyonlar.AddRange(
+            new FavoriIstasyon { KullaniciID = kullanicilar[0].KullaniciID, IstasyonID = istasyonlar[0].IstasyonID },
+            new FavoriIstasyon { KullaniciID = kullanicilar[0].KullaniciID, IstasyonID = istasyonlar[1].IstasyonID },
+            new FavoriIstasyon { KullaniciID = kullanicilar[1].KullaniciID, IstasyonID = istasyonlar[1].IstasyonID }
+        );
+
+        var makineler = new[]
+        {
+            new SarjMakinesi { IstasyonID = istasyonlar[0].IstasyonID, UrunID = urunler[2].UrunID, MakineKodu = "IST-ZRL-DC01", MakineDurumu = "Boş" },
+            new SarjMakinesi { IstasyonID = istasyonlar[0].IstasyonID, UrunID = urunler[2].UrunID, MakineKodu = "IST-ZRL-DC02", MakineDurumu = "Şarj Ediyor" },
+            new SarjMakinesi { IstasyonID = istasyonlar[0].IstasyonID, UrunID = urunler[0].UrunID, MakineKodu = "IST-ZRL-AC01", MakineDurumu = "Boş" },
+            new SarjMakinesi { IstasyonID = istasyonlar[1].IstasyonID, UrunID = urunler[3].UrunID, MakineKodu = "ANK-CNK-DC01", MakineDurumu = "Boş" },
+            new SarjMakinesi { IstasyonID = istasyonlar[1].IstasyonID, UrunID = urunler[1].UrunID, MakineKodu = "ANK-CNK-DC02", MakineDurumu = "Dolu" },
+            new SarjMakinesi { IstasyonID = istasyonlar[2].IstasyonID, UrunID = urunler[2].UrunID, MakineKodu = "IZM-BRN-DC01", MakineDurumu = "Boş" },
+            new SarjMakinesi { IstasyonID = istasyonlar[3].IstasyonID, UrunID = urunler[1].UrunID, MakineKodu = "BRS-NLF-DC01", MakineDurumu = "Boş" },
+            new SarjMakinesi { IstasyonID = istasyonlar[4].IstasyonID, UrunID = urunler[2].UrunID, MakineKodu = "ANT-LRA-DC01", MakineDurumu = "Bakımda" }
+        };
+        db.SarjMakineleri.AddRange(makineler);
+        await db.SaveChangesAsync(cancellationToken);
+
+        db.SarjMakinesiYorumlari.AddRange(
+            new SarjMakinesiYorumu { MakineID = makineler[0].MakineID, KullaniciID = kullanicilar[0].KullaniciID, YorumMetni = "180 kW hız gerçekten kararlı, 25 dakikada %20'den %80'e sorunsuz ulaştım.", BegeniSayisi = 18, BegenmemeSayisi = 1 },
+            new SarjMakinesiYorumu { MakineID = makineler[3].MakineID, KullaniciID = kullanicilar[1].KullaniciID, YorumMetni = "Ankara çıkışında 300 kW ünite çok hızlı ve kablo erişimi oldukça rahat.", BegeniSayisi = 24, BegenmemeSayisi = 0 },
+            new SarjMakinesiYorumu { MakineID = makineler[5].MakineID, KullaniciID = kullanicilar[2].KullaniciID, YorumMetni = "İzmir Bornova istasyonunun konumu çok merkezi, bekleme olmadan şarj ettim.", BegeniSayisi = 11, BegenmemeSayisi = 0 }
+        );
+
+        db.SarjMakinesiPuanlamalari.AddRange(
+            new SarjMakinesiPuanlamasi { MakineID = makineler[0].MakineID, KullaniciID = kullanicilar[0].KullaniciID, Puan = 5 },
+            new SarjMakinesiPuanlamasi { MakineID = makineler[0].MakineID, KullaniciID = kullanicilar[1].KullaniciID, Puan = 5 },
+            new SarjMakinesiPuanlamasi { MakineID = makineler[3].MakineID, KullaniciID = kullanicilar[1].KullaniciID, Puan = 5 },
+            new SarjMakinesiPuanlamasi { MakineID = makineler[5].MakineID, KullaniciID = kullanicilar[2].KullaniciID, Puan = 4 }
+        );
+
+        db.EnerjiTarifeleri.AddRange(
+            new EnerjiTarifesi { TarifeAdi = "AC Standart Tarife (22 kW'a kadar)", BirimFiyatKWh = 8.49m, BaslangicTarihi = new DateTime(2026, 10, 1) },
+            new EnerjiTarifesi { TarifeAdi = "DC Hızlı Tarife (60 kW)", BirimFiyatKWh = 10.99m, BaslangicTarihi = new DateTime(2026, 10, 1) },
+            new EnerjiTarifesi { TarifeAdi = "DC Ultra Hızlı Tarife (180 - 300 kW)", BirimFiyatKWh = 12.49m, BaslangicTarihi = new DateTime(2026, 10, 1) }
+        );
+
+        var islemler = new[]
+        {
+            new SarjIslemi { KullaniciID = kullanicilar[0].KullaniciID, AracID = araclar[0].AracID, MakineID = makineler[0].MakineID, BaslangicTarihi = DateTime.Now.AddHours(-5), BitisTarihi = DateTime.Now.AddHours(-4), TuketilenEnerjiKWh = 52.400m, IslemDurumu = "Tamamlandı" },
+            new SarjIslemi { KullaniciID = kullanicilar[1].KullaniciID, AracID = araclar[1].AracID, MakineID = makineler[1].MakineID, BaslangicTarihi = DateTime.Now.AddMinutes(-22), BitisTarihi = null, TuketilenEnerjiKWh = 34.800m, IslemDurumu = "Devam Ediyor" },
+            new SarjIslemi { KullaniciID = kullanicilar[2].KullaniciID, AracID = araclar[2].AracID, MakineID = makineler[5].MakineID, BaslangicTarihi = DateTime.Now.AddDays(-1), BitisTarihi = DateTime.Now.AddDays(-1).AddMinutes(31), TuketilenEnerjiKWh = 41.250m, IslemDurumu = "Tamamlandı" }
+        };
+        db.SarjIslemleri.AddRange(islemler);
+        await db.SaveChangesAsync(cancellationToken);
+
+        db.AracSarjTakip.Add(new AracSarjTakip
+        {
+            SarjIslemiID = islemler[1].SarjIslemiID,
+            AnlikSarjYuzdesi = 68,
+            TahminiTamamlanmaSuresi = 14
+        });
+
+        db.EnerjiTuketimi.AddRange(
+            new EnerjiTuketimi { MakineID = makineler[0].MakineID, OlcumTarihi = DateTime.Now.AddDays(-1), TuketilenEnerjiKWh = 412.500m },
+            new EnerjiTuketimi { MakineID = makineler[1].MakineID, OlcumTarihi = DateTime.Now.AddDays(-1), TuketilenEnerjiKWh = 389.200m },
+            new EnerjiTuketimi { MakineID = makineler[3].MakineID, OlcumTarihi = DateTime.Now.AddDays(-1), TuketilenEnerjiKWh = 625.800m },
+            new EnerjiTuketimi { MakineID = makineler[5].MakineID, OlcumTarihi = DateTime.Now.AddDays(-1), TuketilenEnerjiKWh = 298.400m }
+        );
+
+        var odemeYontemleri = new[]
+        {
+            new OdemeYontemi { OdemeYontemiAdi = "Kredi / Banka Kartı" },
+            new OdemeYontemi { OdemeYontemiAdi = "Mobil Cüzdan / QR Ödeme" },
+            new OdemeYontemi { OdemeYontemiAdi = "Kurumsal Filo Kartı" }
+        };
+        db.OdemeYontemleri.AddRange(odemeYontemleri);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var odemeler = new[]
+        {
+            new Odeme { SarjIslemiID = islemler[0].SarjIslemiID, Tutar = 654.48m, OdemeDurumu = "Başarılı", OdemeYontemiID = odemeYontemleri[0].OdemeYontemiID },
+            new Odeme { SarjIslemiID = islemler[2].SarjIslemiID, Tutar = 515.21m, OdemeDurumu = "Başarılı", OdemeYontemiID = odemeYontemleri[1].OdemeYontemiID }
+        };
+        db.Odemeler.AddRange(odemeler);
+        await db.SaveChangesAsync(cancellationToken);
+
+        db.OdemeDetaylari.AddRange(
+            new OdemeDetayi { OdemeID = odemeler[0].OdemeID, OdemeSaglayiciReferansi = "PAY-TR-20261127-88421", KartMarkasi = "Mastercard", MaskelenmisKartNumarasi = "5400 61** **** 4821" },
+            new OdemeDetayi { OdemeID = odemeler[1].OdemeID, OdemeSaglayiciReferansi = "PAY-TR-20261126-77310", KartMarkasi = "Visa", MaskelenmisKartNumarasi = "4543 60** **** 1904" }
+        );
+
+        db.Faturalar.AddRange(
+            new Fatura { SarjIslemiID = islemler[0].SarjIslemiID, KullanimSuresi = 36, Tutar = 654.48m },
+            new Fatura { SarjIslemiID = islemler[2].SarjIslemiID, KullanimSuresi = 31, Tutar = 515.21m }
+        );
+
+        db.SarjRezervasyonlari.AddRange(
+            new SarjRezervasyonu { KullaniciID = kullanicilar[0].KullaniciID, MakineID = makineler[3].MakineID, BaslangicTarihi = DateTime.Now.AddHours(2), BitisTarihi = DateTime.Now.AddHours(3), RezervasyonDurumu = "Aktif" },
+            new SarjRezervasyonu { KullaniciID = kullanicilar[1].KullaniciID, MakineID = makineler[5].MakineID, BaslangicTarihi = DateTime.Now.AddHours(4), BitisTarihi = DateTime.Now.AddHours(5), RezervasyonDurumu = "Aktif" }
+        );
+
+        db.BakimKayitlari.AddRange(
+            new BakimKaydi { MakineID = makineler[7].MakineID, BakimAciklamasi = "180 kW güç modülü ve sıvı soğutma pompası periyodik kontrolü.", BakimSonucu = "Devam Ediyor" },
+            new BakimKaydi { MakineID = makineler[0].MakineID, BakimAciklamasi = "CCS2 soket kilitleme mekanizması ve ekran kalibrasyonu kontrol edildi.", BakimSonucu = "Başarılı - Hizmete Hazır" }
+        );
+
+        db.MusteriHizmetleri.Add(new MusteriHizmeti
+        {
+            KullaniciID = kullanicilar[0].KullaniciID,
+            DestekNo = "DST-2026-1001",
+            DestekMetni = "Fatura e-posta gönderimi kurumsal adresime yönlendirilsin.",
+            DestekDurumu = "Çözüldü"
+        });
+
+        db.SikcaSorulanSorular.AddRange(
+            new SikcaSorulanSoru { SoruMetni = "Şarj işlemini nasıl başlatabilirim?", CevapMetni = "İstasyon haritasından uygun makineyi seçip rezervasyon oluşturabilir veya soketi aracınıza bağlayarak mobil uygulama / QR kod üzerinden şarjı anında başlatabilirsiniz.", YayinDurumu = true },
+            new SikcaSorulanSoru { SoruMetni = "AC ve DC şarj arasındaki fark nedir?", CevapMetni = "AC şarj (22 kW'a kadar) şehir içi ve uzun süreli parklar için idealdir. DC hızlı ve ultra hızlı şarj (60 kW - 300 kW) ise bataryanızı 20-35 dakika içinde %80 doluluğa ulaştırır.", YayinDurumu = true },
+            new SikcaSorulanSoru { SoruMetni = "Ödeme bilgilerim veritabanında nasıl korunuyor?", CevapMetni = "Ödeme işlemlerinde PCI-DSS uyumlu ödeme sağlayıcı referansı kullanılır; gerçek kart numaranız ve CVV bilginiz kesinlikle saklanmaz, yalnızca maskelenmiş kart bilgisi tutulur.", YayinDurumu = true },
+            new SikcaSorulanSoru { SoruMetni = "İstasyon rezervasyonu çakışması olur mu?", CevapMetni = "Hayır. Veritabanı düzeyindeki trigger ve sistem kuralları sayesinde aynı makine için aynı zaman aralığında ikinci bir aktif rezervasyon oluşturulması engellenir.", YayinDurumu = true }
+        );
+
+        db.SikayetOneriler.Add(new SikayetOneri
+        {
+            KullaniciID = kullanicilar[1].KullaniciID,
+            MesajMetni = "Otoyol dinlenme tesislerindeki 300 kW ünite sayısının artırılmasını öneriyorum.",
+            Durum = "Değerlendirildi"
+        });
+
+        db.Duyurular.AddRange(
+            new Duyuru { DuyuruBaslik = "Yeni 300 kW HyperCharge Noktaları Hizmette", DuyuruMetni = "İstanbul, Ankara ve İzmir ana arterlerinde %100 yenilenebilir enerji sertifikalı yeni ultra hızlı şarj noktalarımız aktif edildi.", YayinDurumu = true },
+            new Duyuru { DuyuruBaslik = "Gece Tarifesi Kampanyası Başladı", DuyuruMetni = "00:00 - 06:00 saatleri arasında GECE20 kodu ile tüm istasyonlarda %20 indirimli enerji fırsatı.", YayinDurumu = true }
+        );
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+}

@@ -1,0 +1,76 @@
+@page
+@model ElektrikliAracSarjYonetimi.Pages.DestekModel
+@{
+    ViewData["Title"] = "Destek & Sıkça Sorulan Sorular";
+}
+
+<section class="zes-page-banner">
+    <div class="container">
+        <span class="zes-hero-pill">7/24 Sürücü Desteği</span>
+        <h1 class="fw-bold mb-2">Müşteri Hizmetleri, SSS ve Geri Bildirim</h1>
+        <p class="text-light opacity-75 mb-0">
+            Merak ettiğiniz tüm soruların yanıtlarına ulaşın veya ekibimize destek ve önerilerinizi iletin.
+        </p>
+    </div>
+</section>
+
+<section class="zes-section">
+    <div class="container">
+        <div class="row g-5">
+            <div class="col-lg-7">
+                <h3 class="zes-section-title fs-3 mb-4">Sıkça Sorulan Sorular</h3>
+                <div class="accordion" id="destekFaqAccordion">
+                    @{ int i = 0; }
+                    @foreach (var s in Model.Veri.Sorular)
+                    {
+                        var cid = $"destekFaq{i}";
+                        <div class="accordion-item border rounded-3 mb-3 overflow-hidden">
+                            <h2 class="accordion-header">
+                                <button class="accordion-button @(i > 0 ? "collapsed" : "") fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#@cid">
+                                    @s.SoruMetni
+                                </button>
+                            </h2>
+                            <div id="@cid" class="accordion-collapse collapse @(i == 0 ? "show" : "")" data-bs-parent="#destekFaqAccordion">
+                                <div class="accordion-body text-muted">
+                                    @s.CevapMetni
+                                </div>
+                            </div>
+                        </div>
+                        i++;
+                    }
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="zes-card">
+                    <h4 class="fw-bold mb-2">Talep veya Öneri Gönder</h4>
+                    <p class="small text-muted mb-4">Mesajınız doğrudan 7/24 müşteri hizmetleri ekibimize iletilir.</p>
+
+                    @if (!string.IsNullOrEmpty(Model.SonucMesaji))
+                    {
+                        <div class="alert @(Model.SonucBasarili ? "alert-success" : "alert-danger") rounded-3 small">
+                            @Model.SonucMesaji
+                        </div>
+                    }
+
+                    <form method="post" class="d-grid gap-3">
+                        <div>
+                            <label asp-for="TalepTuru" class="form-label small fw-bold">Kayıt Türü</label>
+                            <select asp-for="TalepTuru" class="form-select rounded-3">
+                                <option value="destek">Müşteri Hizmetleri Destek Talebi</option>
+                                <option value="oneri">Şikayet / Öneri Bildirimi</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label asp-for="MesajMetni" class="form-label small fw-bold">Mesajınız</label>
+                            <textarea asp-for="MesajMetni" rows="5" class="form-control rounded-3" placeholder="İstasyon kodu, şarj işlemi veya öneriniz hakkında detay yazın..."></textarea>
+                        </div>
+                        <button type="submit" class="btn-zes-primary justify-content-center">
+                            Kaydı Gönder
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

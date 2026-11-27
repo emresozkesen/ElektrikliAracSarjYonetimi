@@ -1,0 +1,91 @@
+@page
+@model ElektrikliAracSarjYonetimi.Pages.TarifelerModel
+@{
+    ViewData["Title"] = "Tarifeler & Şarj Ürünleri";
+}
+
+<section class="zes-page-banner">
+    <div class="container">
+        <span class="zes-hero-pill">Enerji Tarifeleri &amp; Donanım</span>
+        <h1 class="fw-bold mb-2">Şarj Tarifeleri ve AC/DC Ürün Kataloğu</h1>
+        <p class="text-light opacity-75 mb-0">
+            AC ve DC şarj birim fiyatları, ticari donanım çözümleri ve istasyon bazlı enerji tüketim verileri.
+        </p>
+    </div>
+</section>
+
+<section class="zes-section">
+    <div class="container">
+        <div class="row g-4 mb-5">
+            @{ int idx = 0; }
+            @foreach (var t in Model.Veri.Tarifeler)
+            {
+                var featured = idx == 2;
+                <div class="col-md-4">
+                    <div class="zes-tariff-card @(featured ? "featured" : "")">
+                        <h5 class="fw-bold mb-3">@t.TarifeAdi</h5>
+                        <div class="zes-tariff-price mb-2">@t.BirimFiyatKWh.ToString("N2") <span class="fs-5">₺/kWh</span></div>
+                        <p class="small mb-0 @(featured ? "text-light opacity-75" : "text-muted")">
+                            Geçerlilik Başlangıcı: @t.BaslangicTarihi.ToString("dd.MM.yyyy")
+                        </p>
+                    </div>
+                </div>
+                idx++;
+            }
+        </div>
+
+        <h3 class="zes-section-title fs-3 mb-4">Ticari &amp; Bireysel Şarj Üniteleri</h3>
+        <div class="row g-4 mb-5">
+            @foreach (var u in Model.Veri.Urunler)
+            {
+                <div class="col-md-6 col-lg-3">
+                    <div class="zes-card d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <span class="badge @(u.ElektrikTuru == "DC" ? "bg-primary" : "bg-info text-dark") px-3 py-2">@u.ElektrikTuru</span>
+                                <span class="small fw-bold text-success">Stokta</span>
+                            </div>
+                            <h5 class="fw-bold mb-1">@u.UrunAdi</h5>
+                            <div class="small text-primary fw-semibold mb-2">@u.SarjTipiAdi</div>
+                            <p class="small text-muted">@u.Aciklama</p>
+                        </div>
+                        <div class="pt-3 border-top d-flex justify-content-between align-items-center">
+                            <span class="small text-muted">Donanım Fiyatı</span>
+                            <strong class="fs-5 text-dark">@u.Fiyat.ToString("N0") ₺</strong>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- Enerji Tüketimi Tablosu -->
+        <div class="zes-card p-0 overflow-hidden">
+            <div class="p-4 border-bottom bg-light">
+                <h5 class="fw-bold mb-0">İstasyon ve Ünite Bazlı Enerji Tüketimi</h5>
+            </div>
+            <div class="table-responsive">
+                <table class="table zes-table">
+                    <thead>
+                        <tr>
+                            <th>Ünite Kodu</th>
+                            <th>İstasyon</th>
+                            <th>Ölçüm Tarihi</th>
+                            <th>Tüketilen Enerji (kWh)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var e in Model.Veri.EnerjiTuketimleri)
+                        {
+                            <tr>
+                                <td><strong>@(e.Makine?.MakineKodu ?? $"Ünite #{e.MakineID}")</strong></td>
+                                <td>@(e.Makine?.Istasyon?.IstasyonAdi ?? "YİM İstasyonu")</td>
+                                <td>@e.OlcumTarihi.ToString("dd.MM.yyyy HH:mm")</td>
+                                <td><span class="badge bg-success bg-opacity-10 text-success fw-bold">@e.TuketilenEnerjiKWh.ToString("N2") kWh</span></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</section>

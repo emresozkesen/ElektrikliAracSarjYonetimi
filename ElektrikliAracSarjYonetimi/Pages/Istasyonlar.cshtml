@@ -1,0 +1,315 @@
+@page
+@model ElektrikliAracSarjYonetimi.Pages.IstasyonlarModel
+@{
+    ViewData["Title"] = "İstasyon Haritası & Rezervasyon";
+    var iller = Model.Veri.Istasyonlar.Select(i => i.Il).Distinct().OrderBy(x => x).ToList();
+    var filtered = Model.Veri.Istasyonlar.Where(i =>
+        (string.IsNullOrEmpty(Model.Il) || i.Il == Model.Il) &&
+        (string.IsNullOrEmpty(Model.ElektrikTuru) || i.Makineler.Any(m => m.ElektrikTuru == Model.ElektrikTuru))
+    ).ToList();
+}
+
+<section class="zes-page-banner">
+    <div class="container">
+        <span class="zes-hero-pill">Canlı Şarj Ağı</span>
+        <h1 class="fw-bold mb-2">İstasyon Haritası &amp; Soket Rezervasyonu</h1>
+        <p class="text-light opacity-75 mb-0">
+            Türkiye genelindeki aktif YİM şarj istasyonlarını keşfedin, anlık soket durumlarını görüntüleyin ve rezervasyon oluşturun.
+        </p>
+    </div>
+</section>
+
+<section class="zes-section">
+    <div class="container">
+        @if (!string.IsNullOrEmpty(Model.SonucMesaji))
+        {
+            <div class="alert @(Model.SonucBasarili ? "alert-success" : "alert-danger") rounded-4 mb-4">
+                @Model.SonucMesaji
+            </div>
+        }
+
+        <!-- Harita Görselleştirme + Filtre -->
+        <div class="row g-4 mb-4">
+            <div class="col-lg-8">
+                <div class="zes-map-canvas h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div>
+                            <h5 class="fw-bold mb-0">Türkiye Şarj Ağı Konumları</h5>
+                            <small class="text-info">Türkiye geneli güncel istasyon konumları</small>
+                        </div>
+                        <span class="badge bg-success bg-opacity-25 text-info border border-info border-opacity-25">
+                            @filtered.Count İstasyon Listeleniyor
+                        </span>
+                    </div>
+
+                    <!-- Dinamik Türkiye Ağı SVG Haritası -->
+                    @{
+                        var sehirGruplari = Model.Veri.Istasyonlar
+                            .GroupBy(i => i.Il)
+                            .Select(g => new
+                            {
+                                Il = g.Key,
+                                IstasyonSayisi = g.Count(),
+                                TumBakimda = g.All(x => x.IstasyonDurumu == "Bakımda"),
+                                OrtEnlem = (double)g.Average(x => x.Enlem),
+                                OrtBoylam = (double)g.Average(x => x.Boylam)
+                            })
+                            .ToList();
+
+                        (double X, double Y, double TextY) GetMapPoint(string il, double enlem, double boylam) => il switch
+                        {
+                            "İstanbul" => (180, 108, 86),
+                            "Bursa" => (175, 148, 170),
+                            "İzmir" => (115, 188, 212),
+                            "Ankara" => (355, 132, 110),
+                            "Antalya" => (295, 232, 254),
+                            _ => (
+                                Math.Clamp(60 + ((boylam - 26.0) / 19.0) * 660, 75, 725),
+                                Math.Clamp(250 - ((enlem - 36.0) / 6.0) * 175, 75, 250),
+                                Math.Clamp(250 - ((enlem - 36.0) / 6.0) * 175, 75, 250) - 20
+                            )
+                        };
+                    }
+                    <svg viewBox="0 0 800 320" class="w-100 rounded-3" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
+                        <path d="M55,115 Q130,65 240,78 T460,70 T675,85 L745,145 Q720,235 615,245 T390,255 T165,240 L60,185 Z"
+                              fill="rgba(0, 168, 232, 0.10)" stroke="rgba(46, 229, 157, 0.35)" stroke-width="2" />
+                        <line x1="180" y1="108" x2="355" y2="132" stroke="rgba(56,189,248,0.35)" stroke-dasharray="5 5" stroke-width="1.5" />
+                        <line x1="180" y1="108" x2="115" y2="188" stroke="rgba(56,189,248,0.35)" stroke-dasharray="5 5" stroke-width="1.5" />
+                        <line x1="180" y1="108" x2="175" y2="148" stroke="rgba(56,189,248,0.35)" stroke-dasharray="5 5" stroke-width="1.5" />
+                        <line x1="355" y1="132" x2="295" y2="232" stroke="rgba(56,189,248,0.35)" stroke-dasharray="5 5" stroke-width="1.5" />
+
+                        @foreach (var sehir in sehirGruplari)
+                        {
+                            var pt = GetMapPoint(sehir.Il, sehir.OrtEnlem, sehir.OrtBoylam);
+                            var pinColor = sehir.TumBakimda ? "#F59E0B" : "#2EE59D";
+                            var haloColor = sehir.TumBakimda ? "rgba(245, 158, 11, 0.28)" : "rgba(0, 200, 150, 0.26)";
+                            var labelText = sehir.TumBakimda
+                                ? $"{sehir.Il} ({sehir.IstasyonSayisi} • Bakım)"
+                                : $"{sehir.Il} ({sehir.IstasyonSayisi})";
+
+                            <g class="zes-map-pin" onclick="var f=document.getElementById('filterIl'); if(f){ f.value='@sehir.Il'; f.dispatchEvent(new Event('change')); }">
+                                <circle cx="@pt.X.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
+                                        cy="@pt.Y.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
+                                        r="14" fill="@haloColor" />
+                                <circle cx="@pt.X.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
+                                        cy="@pt.Y.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
+                                        r="7" fill="@pinColor" />
+                                <text x="@pt.X.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
+                                      y="@pt.TextY.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
+                                      fill="@(sehir.TumBakimda ? "#fde68a" : "#ffffff")"
+                                      font-size="12" font-weight="700" text-anchor="middle">@labelText</text>
+                            </g>
+                        }
+                    </svg>
+                </div>
+            </div>
+
+            <!-- Filtreleme Paneli -->
+            <div class="col-lg-4">
+                <div class="zes-card">
+                    <h5 class="fw-bold mb-3">İstasyon Filtrele</h5>
+                    <div class="d-grid gap-3">
+                        <div>
+                            <label for="filterIl" class="form-label small fw-bold">Şehir (İl)</label>
+                            <select id="filterIl" class="form-select rounded-3">
+                                <option value="">Tüm Şehirler</option>
+                                @foreach (var il in iller)
+                                {
+                                    <option value="@il" selected="@(Model.Il == il)">@il</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label for="filterElektrik" class="form-label small fw-bold">Elektrik Türü</label>
+                            <select id="filterElektrik" class="form-select rounded-3">
+                                <option value="">Tümü (AC &amp; DC)</option>
+                                <option value="DC" selected="@(Model.ElektrikTuru == "DC")">DC Hızlı / Ultra</option>
+                                <option value="AC" selected="@(Model.ElektrikTuru == "AC")">AC Tip-2</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="filterDurum" class="form-label small fw-bold">Makine Durumu</label>
+                            <select id="filterDurum" class="form-select rounded-3">
+                                <option value="">Tüm Durumlar</option>
+                                <option value="Boş">Sadece Müsait (Boş)</option>
+                                <option value="Şarj Ediyor">Şarj Ediyor</option>
+                                <option value="Dolu">Dolu</option>
+                                <option value="Bakımda">Bakımda</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- İstasyon Listesi + Rezervasyon -->
+        <div class="row g-4">
+            @foreach (var ist in filtered)
+            {
+                var turler = string.Join(",", ist.Makineler.Select(m => m.ElektrikTuru).Distinct());
+                var durumlar = string.Join(",", ist.Makineler.Select(m => m.MakineDurumu).Distinct());
+                <div class="col-lg-6" data-station-card data-il="@ist.Il" data-turler="@turler" data-durumlar="@durumlar">
+                    <div class="zes-card">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <div>
+                                <span class="badge text-bg-light border text-primary fw-bold">@ist.Il / @ist.Ilce</span>
+                                <h4 class="fw-bold mt-2 mb-1">@ist.IstasyonAdi</h4>
+                            </div>
+                            <span class="status-pill @(ist.IstasyonDurumu == "Aktif" ? "status-aktif" : "status-bakim")">@ist.IstasyonDurumu</span>
+                        </div>
+
+                        <p class="small text-muted mb-2">@ist.Adres</p>
+                        <p class="small mb-3">@ist.Aciklama</p>
+
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 small">
+                            <span class="text-muted">Konum: <code>@ist.Enlem.ToString("0.0000"), @ist.Boylam.ToString("0.0000")</code></span>
+                            <a href="@ist.MapLink" target="_blank" rel="noopener" class="fw-bold text-primary">Haritada Aç ↗</a>
+                        </div>
+
+                        <h6 class="fw-bold small text-uppercase text-muted mb-2">Şarj Makineleri &amp; Rezervasyon</h6>
+                        <div class="d-grid gap-2 mb-4">
+                            @foreach (var m in ist.Makineler)
+                            {
+                                var durumClass = m.MakineDurumu switch
+                                {
+                                    "Boş" => "status-bos",
+                                    "Şarj Ediyor" => "status-sarj",
+                                    "Dolu" => "status-dolu",
+                                    _ => "status-bakim"
+                                };
+                                <div class="p-3 rounded-3 bg-light border d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                    <div>
+                                        <div class="fw-bold">@m.MakineKodu <span class="badge bg-secondary bg-opacity-10 text-dark">@m.ElektrikTuru</span></div>
+                                        <div class="small text-muted">@m.UrunAdi • ★ @m.OrtalamaPuan.ToString("0.0")</div>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="status-pill @durumClass">@m.MakineDurumu</span>
+                                        @if (m.MakineDurumu == "Boş")
+                                        {
+                                            <form method="post" asp-page-handler="RezerveEt" asp-route-Il="@Model.Il" asp-route-ElektrikTuru="@Model.ElektrikTuru" class="d-inline">
+                                                <input type="hidden" name="MakineID" value="@m.MakineID" />
+                                                <input type="hidden" name="BaslangicTarihi" value="@DateTime.Now.AddHours(1).ToString("s")" />
+                                                <input type="hidden" name="BitisTarihi" value="@DateTime.Now.AddHours(2).ToString("s")" />
+                                                <button type="submit" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold">
+                                                    1 Saat Rezerve Et
+                                                </button>
+                                            </form>
+                                        }
+                                    </div>
+                                </div>
+                            }
+                        </div>
+
+                        <!-- Sürücü Yorumları & Yıldız Puanlama -->
+                        @{
+                            var istYorumlari = Model.Veri.YorumKartlari.Where(y => y.IstasyonID == ist.IstasyonID).ToList();
+                        }
+                        <div class="pt-3 border-top">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <h6 class="fw-bold small text-uppercase text-muted mb-0">
+                                    Sürücü Yorumları (@istYorumlari.Count)
+                                </h6>
+                                <span class="small fw-bold text-warning">★ @ist.OrtalamaPuan.ToString("0.0") / 5.0</span>
+                            </div>
+
+                            @if (istYorumlari.Any())
+                            {
+                                <div class="d-grid gap-2 mb-3">
+                                    @foreach (var y in istYorumlari)
+                                    {
+                                        <div class="review-item">
+                                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                                <div class="small fw-bold">
+                                                    @y.KullaniciAdSoyad
+                                                    <span class="badge bg-primary bg-opacity-10 text-primary ms-1">@y.MakineKodu</span>
+                                                </div>
+                                                <div class="small text-muted">
+                                                    @if (y.KullaniciPuani.HasValue)
+                                                    {
+                                                        <span class="text-warning fw-bold me-2">
+                                                            @string.Concat(Enumerable.Repeat("★", y.KullaniciPuani.Value))@string.Concat(Enumerable.Repeat("☆", 5 - y.KullaniciPuani.Value))
+                                                        </span>
+                                                    }
+                                                    @y.YorumTarihi.ToString("dd.MM.yyyy")
+                                                </div>
+                                            </div>
+                                            <p class="small mb-2">@y.YorumMetni</p>
+                                            @{
+                                                bool? aktifTepki = Model.YorumTepkileri.TryGetValue(y.YorumID, out var t) ? t : null;
+                                                var begeniBtnClass = aktifTepki == true ? "btn-success text-white" : "btn-outline-success";
+                                                var begenmemeBtnClass = aktifTepki == false ? "btn-danger text-white" : "btn-outline-secondary";
+                                            }
+                                            <div class="d-flex align-items-center gap-2">
+                                                <form method="post" asp-page-handler="YorumTepki" asp-route-Il="@Model.Il" asp-route-ElektrikTuru="@Model.ElektrikTuru" class="d-inline" onsubmit="this.querySelector('button').disabled=true;">
+                                                    <input type="hidden" name="YorumID" value="@y.YorumID" />
+                                                    <input type="hidden" name="BegeniMi" value="true" />
+                                                    <button type="submit" class="btn btn-sm @begeniBtnClass rounded-pill px-2 py-0" title="@(aktifTepki == true ? "Beğeniyi geri al" : "Beğen")">
+                                                        👍 @y.BegeniSayisi
+                                                    </button>
+                                                </form>
+                                                <form method="post" asp-page-handler="YorumTepki" asp-route-Il="@Model.Il" asp-route-ElektrikTuru="@Model.ElektrikTuru" class="d-inline" onsubmit="this.querySelector('button').disabled=true;">
+                                                    <input type="hidden" name="YorumID" value="@y.YorumID" />
+                                                    <input type="hidden" name="BegeniMi" value="false" />
+                                                    <button type="submit" class="btn btn-sm @begenmemeBtnClass rounded-pill px-2 py-0" title="@(aktifTepki == false ? "Beğenmemeyi geri al" : "Beğenme")">
+                                                        👎 @y.BegenmemeSayisi
+                                                    </button>
+                                                </form>
+                                                @if (aktifTepki.HasValue)
+                                                {
+                                                    <span class="small text-muted ms-1">(@(aktifTepki == true ? "Beğendiniz" : "Beğenmediniz"))</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <p class="small text-muted mb-3">Bu istasyon için henüz yorum yazılmamış. İlk yorumu siz bırakın!</p>
+                            }
+
+                            <!-- Yorum & Yıldız Ekleme Formu -->
+                            <form method="post" asp-page-handler="YorumEkle" asp-route-Il="@Model.Il" asp-route-ElektrikTuru="@Model.ElektrikTuru" class="p-3 rounded-3 bg-light border">
+                                <div class="fw-bold small mb-2">Yorum Yaz &amp; Puan Ver</div>
+                                <div class="row g-2 mb-2">
+                                    <div class="col-sm-6">
+                                        <select name="MakineID" class="form-select form-select-sm rounded-3" required>
+                                            @foreach (var m in ist.Makineler)
+                                            {
+                                                <option value="@m.MakineID">@m.MakineKodu (@m.ElektrikTuru)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="col-sm-6">
+                                        <input type="text" name="AdSoyad" class="form-control form-control-sm rounded-3" placeholder="Adınız Soyadınız (isteğe bağlı)" />
+                                    </div>
+                                </div>
+
+                                <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                                    <span class="small text-muted fw-semibold">Puanınız:</span>
+                                    <div class="star-rating">
+                                        <input type="radio" id="star5-@ist.IstasyonID" name="Puan" value="5" checked />
+                                        <label for="star5-@ist.IstasyonID" title="5 Yıldız">★</label>
+                                        <input type="radio" id="star4-@ist.IstasyonID" name="Puan" value="4" />
+                                        <label for="star4-@ist.IstasyonID" title="4 Yıldız">★</label>
+                                        <input type="radio" id="star3-@ist.IstasyonID" name="Puan" value="3" />
+                                        <label for="star3-@ist.IstasyonID" title="3 Yıldız">★</label>
+                                        <input type="radio" id="star2-@ist.IstasyonID" name="Puan" value="2" />
+                                        <label for="star2-@ist.IstasyonID" title="2 Yıldız">★</label>
+                                        <input type="radio" id="star1-@ist.IstasyonID" name="Puan" value="1" />
+                                        <label for="star1-@ist.IstasyonID" title="1 Yıldız">★</label>
+                                    </div>
+                                </div>
+
+                                <div class="input-group input-group-sm">
+                                    <input type="text" name="YorumMetni" class="form-control rounded-start-3" placeholder="Şarj hızı ve istasyon deneyiminizi yazın..." />
+                                    <button type="submit" class="btn btn-primary fw-semibold rounded-end-3 px-3">Gönder</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</section>

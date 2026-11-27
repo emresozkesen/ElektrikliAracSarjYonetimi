@@ -1,0 +1,155 @@
+﻿<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"] - YİM | Elektrikli Araç Şarj ve Enerji Yönetimi</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body>
+    <!-- Üst Duyuru Şeridi -->
+    <div class="zes-top-ribbon">
+        <div class="container d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="ribbon-badge">%100 Yenilenebilir Enerji</span>
+                <span>Gece 00:00 - 06:00 arası <strong>GECE20</strong> kodu ile tüm istasyonlarda %20 indirim!</span>
+            </div>
+            <div class="d-none d-md-flex align-items-center gap-3">
+                <a asp-page="/Yonetim" class="text-info fw-semibold">Enerji Yönetimi</a>
+                <span class="opacity-50">|</span>
+                <a asp-page="/Destek" class="text-light">7/24 Müşteri Hizmetleri</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- ZES Tarzı Yapışkan Menü -->
+    <header>
+        <nav class="navbar navbar-expand-lg zes-navbar">
+            <div class="container">
+                <a class="zes-brand" asp-page="/Index">
+                    <svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <defs>
+                            <linearGradient id="voltzesGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                                <stop stop-color="#0072CE" />
+                                <stop offset="0.55" stop-color="#00A8E8" />
+                                <stop offset="1" stop-color="#00C896" />
+                            </linearGradient>
+                        </defs>
+                        <rect width="36" height="36" rx="11" fill="url(#voltzesGrad)" />
+                        <path d="M20.5 7L11 19.5H17.5L15.5 29L25 16.5H18.5L20.5 7Z" fill="white" />
+                    </svg>
+                    <span>
+                        <span class="zes-brand-wordmark">YİM</span>
+                        <span class="zes-brand-sub">Enerji &amp; Şarj Ağı</span>
+                    </span>
+                </a>
+
+                <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#mainNav" aria-controls="mainNav" aria-expanded="false" aria-label="Menüyü aç">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="mainNav">
+                    <ul class="navbar-nav mx-auto mb-2 mb-lg-0 gap-1">
+                        <li class="nav-item">
+                            <a class="nav-link zes-nav-link" asp-page="/Index">Ana Sayfa</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link zes-nav-link" asp-page="/Istasyonlar">İstasyonlar</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link zes-nav-link" asp-page="/Tarifeler">Tarifeler &amp; Ürünler</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link zes-nav-link" asp-page="/Kampanyalar">Kampanyalar</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link zes-nav-link" asp-page="/Destek">Destek &amp; SSS</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link zes-nav-link" asp-page="/Yonetim">Enerji Yönetimi</a>
+                        </li>
+                    </ul>
+                    <div class="d-flex align-items-center gap-2">
+                        <a asp-page="/Istasyonlar" class="btn-zes-primary">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                                <path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z" />
+                                <circle cx="12" cy="10" r="3" />
+                            </svg>
+                            İstasyon Bul
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </nav>
+    </header>
+
+    <main role="main">
+        @RenderBody()
+    </main>
+
+    <footer class="zes-footer">
+        <div class="container">
+            <div class="row g-4 pb-4 border-bottom border-light border-opacity-10">
+                <div class="col-lg-4">
+                    <div class="d-flex align-items-center gap-2 mb-3">
+                        <svg width="32" height="32" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <rect width="36" height="36" rx="10" fill="url(#voltzesGrad)" />
+                            <path d="M20.5 7L11 19.5H17.5L15.5 29L25 16.5H18.5L20.5 7Z" fill="white" />
+                        </svg>
+                        <span class="fs-4 fw-bold text-white">YİM</span>
+                    </div>
+                    <p class="small text-secondary mb-3">
+                        YİM - Elektrikli Araç Şarj İstasyonu ve Enerji Yönetim Sistemi. Akıllı yük dengeleme, canlı tüketim takibi ve %100 yenilenebilir enerji sertifikalı şarj ağı.
+                    </p>
+                    <span class="badge rounded-pill text-bg-success bg-opacity-25 text-info border border-info border-opacity-25 px-3 py-2">
+                        I-REC %100 Yeşil Enerji Altyapısı
+                    </span>
+                </div>
+
+                <div class="col-6 col-lg-2">
+                    <h6 class="text-white fw-bold mb-3">Sürücüler</h6>
+                    <ul class="list-unstyled small d-grid gap-2">
+                        <li><a asp-page="/Istasyonlar">İstasyon Haritası</a></li>
+                        <li><a asp-page="/Tarifeler">Şarj Tarifeleri</a></li>
+                        <li><a asp-page="/Kampanyalar">Kampanyalar</a></li>
+                        <li><a asp-page="/Destek">Sıkça Sorulan Sorular</a></li>
+                    </ul>
+                </div>
+
+                <div class="col-6 col-lg-3">
+                    <h6 class="text-white fw-bold mb-3">Kurumsal &amp; Enerji</h6>
+                    <ul class="list-unstyled small d-grid gap-2">
+                        <li><a asp-page="/Tarifeler">AC &amp; DC Şarj Ürünleri</a></li>
+                        <li><a asp-page="/Yonetim">Enerji Tüketim Analizi</a></li>
+                        <li><a asp-page="/Yonetim">Bakım &amp; Operasyon Durumu</a></li>
+                        <li><a asp-page="/Yonetim">Canlı Şarj İzleme</a></li>
+                    </ul>
+                </div>
+
+                <div class="col-lg-3">
+                    <h6 class="text-white fw-bold mb-3">İletişim &amp; Destek</h6>
+                    <ul class="list-unstyled small d-grid gap-2">
+                        <li>7/24 Çağrı Merkezi: <strong class="text-white">0850 222 0 937</strong></li>
+                        <li>E-posta: <strong class="text-white">destek@yim.example</strong></li>
+                        <li><a asp-page="/Destek">Talep / Şikayet &amp; Öneri Formu</a></li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center pt-3 small text-secondary">
+                <span>&copy; 2026 YİM - Elektrikli Araç Şarj İstasyonu ve Enerji Yönetim Sistemi</span>
+                <span>%100 Yenilenebilir Enerji Sertifikalı Şarj Ağı</span>
+            </div>
+        </div>
+    </footer>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

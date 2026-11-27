@@ -1,0 +1,58 @@
+@page
+@model ElektrikliAracSarjYonetimi.Pages.KampanyalarModel
+@{
+    ViewData["Title"] = "Kampanyalar & Duyurular";
+}
+
+<section class="zes-page-banner">
+    <div class="container">
+        <span class="zes-hero-pill">Fırsatlar</span>
+        <h1 class="fw-bold mb-2">Aktif Şarj Kampanyaları ve Duyurular</h1>
+        <p class="text-light opacity-75 mb-0">
+            Elektrikli araç sürücülerine özel dönemsel indirimler, kupon kodları ve güncel YİM duyuruları.
+        </p>
+    </div>
+</section>
+
+<section class="zes-section">
+    <div class="container">
+        <div class="row g-4 mb-5">
+            @foreach (var k in Model.Veri.Kampanyalar)
+            {
+                <div class="col-lg-4">
+                    <div class="zes-card d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <span class="badge bg-primary bg-opacity-10 text-primary fw-bold px-3 py-2">%@k.IndirimOrani.ToString("0") İndirim</span>
+                                <span class="status-pill status-aktif">@k.Durum</span>
+                            </div>
+                            <h5 class="fw-bold mb-2">@k.Baslik</h5>
+                            <p class="small text-muted mb-3">@k.Metin</p>
+                        </div>
+                        <div class="pt-3 border-top d-flex justify-content-between align-items-center">
+                            <span class="small text-muted">@k.Baslangic.ToString("dd.MM.yyyy") - @k.Bitis.ToString("dd.MM.yyyy")</span>
+                            @if (!string.IsNullOrEmpty(k.KuponKodu))
+                            {
+                                <button type="button" class="coupon-box" data-copy-coupon="@k.KuponKodu">@k.KuponKodu</button>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <h3 class="zes-section-title fs-3 mb-3">Sistem Duyuruları</h3>
+        <div class="row g-4">
+            @foreach (var d in Model.Veri.Duyurular)
+            {
+                <div class="col-md-6">
+                    <div class="zes-card">
+                        <div class="small text-primary fw-bold mb-1">@d.YayinTarihi.ToString("dd MMMM yyyy")</div>
+                        <h5 class="fw-bold mb-2">@d.DuyuruBaslik</h5>
+                        <p class="text-muted mb-0">@d.DuyuruMetni</p>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</section>

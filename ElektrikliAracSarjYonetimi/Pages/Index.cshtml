@@ -1,0 +1,452 @@
+﻿@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Ana Sayfa";
+    var iller = Model.Veri.Istasyonlar.Select(i => i.Il).Distinct().OrderBy(x => x).ToList();
+}
+
+<!-- HERO BÖLÜMÜ (ZES İlhamlı Elektrikli Mobilite & Enerji Yönetimi) -->
+<section class="zes-hero">
+    <canvas id="yimHeroBgCanvas" class="zes-hero-bg-canvas" aria-hidden="true"></canvas>
+    <div class="zes-hero-overlay" aria-hidden="true"></div>
+    <div class="container">
+        <div class="row align-items-center g-4">
+            <div class="col-lg-6">
+                <div class="zes-hero-pill">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z" /></svg>
+                    Yeni Nesil Enerji Yönetimi • %100 Yeşil Elektrik
+                </div>
+                <h1 class="zes-hero-title">
+                    Şarjın en <span>akıllı</span> ve en <span>hızlı</span> haliyle yola devam et.
+                </h1>
+                <p class="zes-hero-desc">
+                    Türkiye genelindeki AC ve DC ultra hızlı şarj istasyonlarını anlık takip edin, soketinizi önceden rezerve edin, enerji tüketiminizi ve faturalarınızı tek merkezden yönetin.
+                </p>
+
+                <!-- Hızlı İstasyon Arama Çubuğu -->
+                <form method="get" asp-page="/Istasyonlar" class="zes-search-bar">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-4">
+                            <select name="Il" class="form-select">
+                                <option value="">Tüm Şehirler (@iller.Count)</option>
+                                @foreach (var il in iller)
+                                {
+                                    <option value="@il">@il</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <select name="ElektrikTuru" class="form-select">
+                                <option value="">AC / DC Tüm Soketler</option>
+                                <option value="DC">DC Hızlı &amp; Ultra (60-300 kW)</option>
+                                <option value="AC">AC Tip-2 (22 kW)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 d-grid">
+                            <button type="submit" class="btn-zes-primary justify-content-center py-2">
+                                İstasyonları Göster
+                            </button>
+                        </div>
+                    </div>
+                </form>
+
+                <div class="zes-hero-actions">
+                    <a asp-page="/Tarifeler" class="btn-zes-ghost">kWh Maliyet Hesapla</a>
+                    <a asp-page="/Yonetim" class="btn-zes-ghost">Enerji Yönetimi</a>
+                </div>
+            </div>
+
+            <!-- Sağ Taraf: Canlı Şarj & Enerji Telemetri İllüstrasyon Kartı (Sağa hizalı) -->
+            <div class="col-lg-4 ms-lg-auto zes-telemetry-col">
+                <div class="p-3 p-xl-4 rounded-4 border border-light border-opacity-10" style="background: rgba(6, 24, 44, 0.78); backdrop-filter: blur(16px);">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div>
+                            <span class="badge rounded-pill text-bg-info bg-opacity-25 text-info px-3 py-1">Canlı Şarj Telemetrisi</span>
+                            <h5 class="text-white fw-bold mt-2 mb-0">Akıllı Yük &amp; Şarj İzleme</h5>
+                        </div>
+                        <span class="badge rounded-pill text-bg-success">
+                            Canlı İzleme
+                        </span>
+                    </div>
+
+                    @if (Model.Veri.CanliSarjlar.Any())
+                    {
+                        var aktif = Model.Veri.CanliSarjlar.First();
+                        <div class="p-3 rounded-3 mb-3" style="background: rgba(6, 24, 44, 0.65); border: 1px solid rgba(46, 229, 157, 0.28);">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="text-white fw-bold">@aktif.AracBilgisi</span>
+                                <span class="badge bg-primary">@aktif.Plaka</span>
+                            </div>
+                            <div class="small text-info mb-2">@aktif.IstasyonAdi • <strong>@aktif.MakineKodu</strong></div>
+                            <div class="d-flex justify-content-between small text-light mb-1">
+                                <span>Batarya Doluluğu: <strong>%@aktif.AnlikYuzde</strong></span>
+                                <span>Tahmini Kalan: <strong>@aktif.KalanDakika dk</strong></span>
+                            </div>
+                            <div class="zes-progress mb-2" style="background: rgba(255,255,255,0.12);">
+                                <div class="zes-progress-bar" style="width: @aktif.AnlikYuzde%"></div>
+                            </div>
+                            <div class="d-flex justify-content-between small text-secondary">
+                                <span>Aktarılan Enerji: <strong class="text-white">@aktif.TuketilenKWh.ToString("N1") kWh</strong></span>
+                                <span>Sürücü: @aktif.KullaniciAdSoyad</span>
+                            </div>
+                        </div>
+                    }
+
+                    <!-- Şematik Enerji Akış SVG -->
+                    <svg viewBox="0 0 420 135" class="w-100 rounded-3" style="background: rgba(5,19,36,0.55);" xmlns="http://www.w3.org/2000/svg">
+                        <defs>
+                            <linearGradient id="flowLine" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#00A8E8" />
+                                <stop offset="100%" stop-color="#2EE59D" />
+                            </linearGradient>
+                        </defs>
+                        <rect x="18" y="34" width="96" height="66" rx="12" fill="#0B2C4E" stroke="#00A8E8" stroke-width="1.5" />
+                        <text x="66" y="62" fill="#38BDF8" font-size="11" font-weight="700" text-anchor="middle">YEŞİL ŞEBEKE</text>
+                        <text x="66" y="80" fill="#FFFFFF" font-size="12" font-weight="800" text-anchor="middle">300 kW DC</text>
+
+                        <path d="M114 67 H162" stroke="url(#flowLine)" stroke-width="3" stroke-dasharray="6 4" />
+
+                        <rect x="162" y="28" width="96" height="78" rx="14" fill="#0D3659" stroke="#2EE59D" stroke-width="1.5" />
+                        <text x="210" y="57" fill="#2EE59D" font-size="11" font-weight="700" text-anchor="middle">AKILLI ÜNİTE</text>
+                        <text x="210" y="76" fill="#FFFFFF" font-size="13" font-weight="800" text-anchor="middle">Yük Denge</text>
+                        <text x="210" y="93" fill="#94A3B8" font-size="10" text-anchor="middle">Akıllı OCPP</text>
+
+                        <path d="M258 67 H306" stroke="url(#flowLine)" stroke-width="3" stroke-dasharray="6 4" />
+
+                        <rect x="306" y="34" width="96" height="66" rx="12" fill="#0B2C4E" stroke="#38BDF8" stroke-width="1.5" />
+                        <text x="354" y="62" fill="#38BDF8" font-size="11" font-weight="700" text-anchor="middle">ELEKTRİKLİ ARAÇ</text>
+                        <text x="354" y="80" fill="#2EE59D" font-size="12" font-weight="800" text-anchor="middle">%80 / 22 dk</text>
+                    </svg>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ÖZET İSTATİSTİK ŞERİDİ -->
+<section class="zes-stats-strip">
+    <div class="container">
+        <div class="row g-3">
+            <div class="col-6 col-lg-3">
+                <div class="zes-stat-card">
+                    <div class="zes-stat-value">@Model.Veri.ToplamIstasyon</div>
+                    <div class="zes-stat-label">Aktif Şarj İstasyonu</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="zes-stat-card">
+                    <div class="zes-stat-value">@Model.Veri.MusaitMakine <span class="fs-6 text-muted fw-semibold">/ @Model.Veri.ToplamMakine</span></div>
+                    <div class="zes-stat-label">Müsait (Boş) Soket</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="zes-stat-card">
+                    <div class="zes-stat-value">@Model.Veri.ToplamEnerjiKWh.ToString("N0") <span class="fs-6 text-primary">kWh</span></div>
+                    <div class="zes-stat-label">Ölçülen Enerji Tüketimi</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="zes-stat-card">
+                    <div class="zes-stat-value">%100 <span class="fs-6 text-success">Yeşil</span></div>
+                    <div class="zes-stat-label">Yenilenebilir Enerji</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- İSTASYONLAR & ANLIK MAKİNE DURUMLARI -->
+<section class="zes-section">
+    <div class="container">
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+            <div>
+                <span class="zes-section-tag">Şarj Ağı</span>
+                <h2 class="zes-section-title mb-1">Öne Çıkan İstasyonlar ve Soket Durumları</h2>
+                <p class="text-muted mb-0">Boş, Şarj Ediyor, Dolu, Arızalı ve Bakımda durumlarını anlık takip edin.</p>
+            </div>
+            <a asp-page="/Istasyonlar" class="btn-zes-outline">Tüm Haritayı ve Yorumları Gör →</a>
+        </div>
+
+        <div class="row g-4">
+            @foreach (var ist in Model.Veri.Istasyonlar.Take(3))
+            {
+                var bosSayisi = ist.Makineler.Count(m => m.MakineDurumu == "Boş");
+                <div class="col-lg-4">
+                    <div class="zes-card d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <span class="badge rounded-pill text-bg-light border text-primary fw-bold">@ist.Il • @ist.Ilce</span>
+                                <span class="status-pill @(ist.IstasyonDurumu == "Aktif" ? "status-aktif" : "status-bakim")">@ist.IstasyonDurumu</span>
+                            </div>
+                            <h5 class="fw-bold mb-1">@ist.IstasyonAdi</h5>
+                            <p class="small text-muted mb-3">@ist.Adres</p>
+
+                            <div class="d-grid gap-2 mb-3">
+                                @foreach (var m in ist.Makineler)
+                                {
+                                    var durumClass = m.MakineDurumu switch
+                                    {
+                                        "Boş" => "status-bos",
+                                        "Şarj Ediyor" => "status-sarj",
+                                        "Dolu" => "status-dolu",
+                                        _ => "status-bakim"
+                                    };
+                                    <div class="d-flex justify-content-between align-items-center p-2 rounded-3 bg-light">
+                                        <div>
+                                            <div class="fw-bold small">@m.MakineKodu</div>
+                                            <div class="text-muted" style="font-size: 0.75rem;">@m.SarjTipiAdi</div>
+                                        </div>
+                                        <span class="status-pill @durumClass">@m.MakineDurumu</span>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center pt-3 border-top">
+                            <div class="small">
+                                <span class="text-warning fw-bold">★ @ist.OrtalamaPuan.ToString("0.0")</span>
+                                <span class="text-muted">(@ist.YorumSayisi yorum • @bosSayisi müsait)</span>
+                            </div>
+                            <a asp-page="/Istasyonlar" asp-route-Il="@ist.Il" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold">Detay &amp; Rezervasyon</a>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+<!-- TARİFELER & İNTERAKTİF kWh MALİYET HESAPLAYICI -->
+<section class="zes-section bg-white border-top border-bottom">
+    <div class="container">
+        <div class="text-center mb-5">
+            <span class="zes-section-tag">Şeffaf Fiyatlandırma</span>
+            <h2 class="zes-section-title">Enerji Tarifeleri &amp; Şarj Hesaplayıcı</h2>
+            <p class="text-muted mx-auto" style="max-width: 620px;">
+                AC ve DC soket tiplerine göre güncel kWh birim ücretlerini inceleyin, aracınız için tahmini maliyeti ve süreyi anında hesaplayın.
+            </p>
+        </div>
+
+        <div class="row g-4 mb-5">
+            @{ int idx = 0; }
+            @foreach (var tarife in Model.Veri.Tarifeler)
+            {
+                var featured = idx == 2;
+                <div class="col-md-4">
+                    <div class="zes-tariff-card @(featured ? "featured" : "")">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <span class="badge rounded-pill @(featured ? "bg-success text-white" : "text-bg-light text-primary border")">
+                                @(tarife.TarifeAdi.Contains("AC") ? "AC Standart" : tarife.TarifeAdi.Contains("60") ? "DC Hızlı" : "DC Ultra Hızlı")
+                            </span>
+                            <span class="small @(featured ? "text-info" : "text-muted")">₺ / kWh</span>
+                        </div>
+                        <h5 class="fw-bold mb-3">@tarife.TarifeAdi</h5>
+                        <div class="zes-tariff-price mb-2">
+                            @tarife.BirimFiyatKWh.ToString("N2") <span class="fs-5 fw-semibold">₺</span>
+                        </div>
+                        <p class="small mb-0 @(featured ? "text-light opacity-75" : "text-muted")">
+                            Başlangıç: @tarife.BaslangicTarihi.ToString("dd.MM.yyyy") • KDV dahil birim enerji ücreti.
+                        </p>
+                    </div>
+                </div>
+                idx++;
+            }
+        </div>
+
+        <!-- İnteraktif Hesaplayıcı -->
+        <div class="zes-card" style="background: linear-gradient(120deg, #f8fbff 0%, #effcf8 100%);">
+            <div class="row align-items-center g-4">
+                <div class="col-lg-7">
+                    <h4 class="fw-bold mb-1">Şarj Maliyeti &amp; Süre Simülatörü</h4>
+                    <p class="text-muted small mb-4">Alacağınız enerji miktarını (kWh) ve şarj tipini seçin.</p>
+
+                    <div class="mb-3">
+                        <div class="d-flex justify-content-between mb-1">
+                            <label for="calcKwhSlider" class="fw-semibold small">Alınacak Enerji Miktarı</label>
+                            <strong id="calcKwhValue" class="text-primary">40 kWh</strong>
+                        </div>
+                        <input type="range" class="form-range" id="calcKwhSlider" min="10" max="100" step="5" value="40" />
+                    </div>
+
+                    <div>
+                        <label for="calcTariffSelect" class="fw-semibold small mb-1">Şarj Ünitesi Gücü</label>
+                        <select id="calcTariffSelect" class="form-select rounded-3">
+                            <option value="ac" data-price="8.49" data-power="22">AC Type-2 (22 kW) — 8,49 ₺/kWh</option>
+                            <option value="dc60" data-price="10.99" data-power="60" selected>DC Hızlı (60 kW) — 10,99 ₺/kWh</option>
+                            <option value="dc180" data-price="12.49" data-power="180">DC Ultra Hızlı (180 kW) — 12,49 ₺/kWh</option>
+                            <option value="dc300" data-price="12.49" data-power="300">DC HyperCharge (300 kW) — 12,49 ₺/kWh</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="col-lg-5">
+                    <div class="p-4 rounded-4 text-white" style="background: var(--zes-navy);">
+                        <div class="small text-info fw-semibold mb-1">Tahmini Toplam Tutar</div>
+                        <div id="calcTotalCost" class="display-5 fw-bold text-white mb-2">439.60 ₺</div>
+                        <div class="d-flex justify-content-between border-top border-light border-opacity-10 pt-3 small">
+                            <span>Tahmini Süre: <strong id="calcEstTime" class="text-info">~40 dk</strong></span>
+                            <span id="calcCo2Saved" class="text-success fw-semibold">16.8 kg CO₂ tasarrufu</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- KAMPANYALAR & ŞARJ ÜRÜNLERİ -->
+<section class="zes-section">
+    <div class="container">
+        <div class="row g-5">
+            <div class="col-lg-6">
+                <div class="d-flex justify-content-between align-items-end mb-3">
+                    <div>
+                        <span class="zes-section-tag">Avantajlar</span>
+                        <h3 class="zes-section-title fs-3 mb-0">Güncel Kampanyalar</h3>
+                    </div>
+                    <a asp-page="/Kampanyalar" class="small fw-bold text-primary">Tümü →</a>
+                </div>
+                <div class="d-grid gap-3">
+                    @foreach (var k in Model.Veri.Kampanyalar)
+                    {
+                        <div class="zes-card">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <span class="badge bg-success bg-opacity-10 text-success fw-bold">%@k.IndirimOrani.ToString("0") İndirim</span>
+                                <span class="small text-muted">@k.Bitis.ToString("dd.MM.yyyy")'e kadar</span>
+                            </div>
+                            <h6 class="fw-bold mb-1">@k.Baslik</h6>
+                            <p class="small text-muted mb-3">@k.Metin</p>
+                            @if (!string.IsNullOrEmpty(k.KuponKodu))
+                            {
+                                <button type="button" class="coupon-box" data-copy-coupon="@k.KuponKodu">
+                                    <span>Kupon: @k.KuponKodu</span>
+                                    <span class="small fw-normal">(Kopyala)</span>
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="d-flex justify-content-between align-items-end mb-3">
+                    <div>
+                        <span class="zes-section-tag">Donanım Çözümleri</span>
+                        <h3 class="zes-section-title fs-3 mb-0">AC &amp; DC Şarj Üniteleri</h3>
+                    </div>
+                    <a asp-page="/Tarifeler" class="small fw-bold text-primary">Tüm Ürünler →</a>
+                </div>
+                <div class="row g-3">
+                    @foreach (var u in Model.Veri.Urunler)
+                    {
+                        <div class="col-sm-6">
+                            <div class="zes-card">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="badge @(u.ElektrikTuru == "DC" ? "bg-primary" : "bg-info text-dark")">@u.ElektrikTuru</span>
+                                    <span class="small fw-bold text-dark">@u.Fiyat.ToString("N0") ₺</span>
+                                </div>
+                                <h6 class="fw-bold mb-1">@u.UrunAdi</h6>
+                                <div class="small text-primary fw-semibold mb-2">@u.SarjTipiAdi</div>
+                                <p class="small text-muted mb-0">@u.Aciklama</p>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- SÜRÜCÜ YORUMLARI VE YILDIZ PUANLAMALAR -->
+<section class="zes-section bg-white border-top">
+    <div class="container">
+        <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
+            <div>
+                <span class="zes-section-tag">Topluluk Deneyimi</span>
+                <h2 class="zes-section-title mb-1">Sürücü Yorumları ve Değerlendirmeler</h2>
+                <p class="text-muted mb-0">Şarj makineleri hakkında sürücülerin bıraktığı yıldız puanları, yorumlar ve beğeniler.</p>
+            </div>
+            <a asp-page="/Istasyonlar" class="btn-zes-outline">Yorum Yaz &amp; Puan Ver →</a>
+        </div>
+
+        <div class="row g-4">
+            @foreach (var y in Model.Veri.YorumKartlari.Take(3))
+            {
+                <div class="col-lg-4">
+                    <div class="zes-card d-flex flex-column justify-content-between">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="badge bg-primary bg-opacity-10 text-primary fw-bold">@y.MakineKodu</span>
+                                @if (y.KullaniciPuani.HasValue)
+                                {
+                                    <span class="text-warning fw-bold">
+                                        @string.Concat(Enumerable.Repeat("★", y.KullaniciPuani.Value))@string.Concat(Enumerable.Repeat("☆", 5 - y.KullaniciPuani.Value))
+                                    </span>
+                                }
+                            </div>
+                            <div class="small text-muted mb-2">@y.IstasyonAdi</div>
+                            <p class="small mb-3">“@y.YorumMetni”</p>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center pt-3 border-top small">
+                            <div>
+                                <strong class="text-dark">@y.KullaniciAdSoyad</strong>
+                                <span class="text-muted ms-1">• @y.YorumTarihi.ToString("dd.MM.yyyy")</span>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <span class="badge bg-success bg-opacity-10 text-success">👍 @y.BegeniSayisi</span>
+                                <span class="badge bg-secondary bg-opacity-10 text-secondary">👎 @y.BegenmemeSayisi</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+
+<!-- DUYURULAR & SIKÇA SORULAN SORULAR -->
+<section class="zes-section border-top">
+    <div class="container">
+        <div class="row g-5">
+            <div class="col-lg-5">
+                <span class="zes-section-tag">Haberler</span>
+                <h3 class="zes-section-title fs-3 mb-3">Duyurular</h3>
+                <div class="d-grid gap-3">
+                    @foreach (var d in Model.Veri.Duyurular)
+                    {
+                        <div class="p-3 rounded-4 border bg-light">
+                            <div class="small text-primary fw-bold mb-1">@d.YayinTarihi.ToString("dd MMMM yyyy")</div>
+                            <h6 class="fw-bold mb-1">@d.DuyuruBaslik</h6>
+                            <p class="small text-muted mb-0">@d.DuyuruMetni</p>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <span class="zes-section-tag">Bilgi Merkezi</span>
+                <h3 class="zes-section-title fs-3 mb-3">Sıkça Sorulan Sorular</h3>
+                <div class="accordion" id="homeFaqAccordion">
+                    @{ int faqIdx = 0; }
+                    @foreach (var s in Model.Veri.Sorular)
+                    {
+                        var collapseId = $"faqCollapse{faqIdx}";
+                        <div class="accordion-item border rounded-3 mb-2 overflow-hidden">
+                            <h2 class="accordion-header">
+                                <button class="accordion-button @(faqIdx > 0 ? "collapsed" : "") fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#@collapseId">
+                                    @s.SoruMetni
+                                </button>
+                            </h2>
+                            <div id="@collapseId" class="accordion-collapse collapse @(faqIdx == 0 ? "show" : "")" data-bs-parent="#homeFaqAccordion">
+                                <div class="accordion-body small text-muted">
+                                    @s.CevapMetni
+                                </div>
+                            </div>
+                        </div>
+                        faqIdx++;
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</section>

@@ -1,0 +1,180 @@
+@page
+@model ElektrikliAracSarjYonetimi.Pages.YonetimModel
+@{
+    ViewData["Title"] = "Enerji Yönetimi";
+}
+
+<section class="zes-page-banner">
+    <div class="container">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <span class="zes-hero-pill">Akıllı Şebeke &amp; Operasyon</span>
+                <h1 class="fw-bold mb-2">YİM Enerji Yönetimi ve Canlı Şarj İzleme</h1>
+                <p class="text-light opacity-75 mb-0">
+                    Devam eden araç şarj oturumlarını, istasyon enerji tüketimini, aktif rezervasyonları ve ünite bakım durumlarını takip edin.
+                </p>
+            </div>
+            <span class="badge rounded-pill fs-6 px-3 py-2 text-bg-success">
+                %100 Yeşil Enerji Ağı
+            </span>
+        </div>
+    </div>
+</section>
+
+<section class="zes-section">
+    <div class="container">
+        <!-- Özet Kartlar -->
+        <div class="row g-3 mb-5">
+            <div class="col-6 col-lg-3">
+                <div class="zes-stat-card">
+                    <div class="zes-stat-value">@Model.Veri.ToplamIstasyon</div>
+                    <div class="zes-stat-label">Aktif Şarj İstasyonu</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="zes-stat-card">
+                    <div class="zes-stat-value">@Model.Veri.MusaitMakine <span class="fs-6 text-muted fw-semibold">/ @Model.Veri.ToplamMakine</span></div>
+                    <div class="zes-stat-label">Müsait (Boş) Soket</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="zes-stat-card">
+                    <div class="zes-stat-value">@Model.Veri.ToplamEnerjiKWh.ToString("N0") <span class="fs-6 text-primary">kWh</span></div>
+                    <div class="zes-stat-label">Toplam Aktarılan Enerji</div>
+                </div>
+            </div>
+            <div class="col-6 col-lg-3">
+                <div class="zes-stat-card">
+                    <div class="zes-stat-value">@Model.Veri.Rezervasyonlar.Count(r => r.RezervasyonDurumu == "Aktif")</div>
+                    <div class="zes-stat-label">Aktif Soket Rezervasyonu</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Canlı Şarj & Bakım Kayıtları -->
+        <div class="row g-4 mb-5">
+            <div class="col-lg-6">
+                <div class="zes-card">
+                    <h5 class="fw-bold mb-3">Aktif Şarj Oturumları</h5>
+                    @if (Model.Veri.CanliSarjlar.Any())
+                    {
+                        foreach (var c in Model.Veri.CanliSarjlar)
+                        {
+                            <div class="p-3 rounded-3 bg-light border mb-2">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <strong>@c.AracBilgisi (@c.Plaka)</strong>
+                                    <span class="badge bg-info text-dark">@c.MakineKodu</span>
+                                </div>
+                                <div class="small text-muted mb-2">@c.IstasyonAdi • Sürücü: @c.KullaniciAdSoyad</div>
+                                <div class="zes-progress mb-2">
+                                    <div class="zes-progress-bar" style="width: @c.AnlikYuzde%"></div>
+                                </div>
+                                <div class="d-flex justify-content-between small">
+                                    <span>Doluluk: <strong>%@c.AnlikYuzde</strong></span>
+                                    <span>Tüketim: <strong>@c.TuketilenKWh.ToString("N2") kWh</strong></span>
+                                    <span>Kalan: <strong>@c.KalanDakika dk</strong></span>
+                                </div>
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                        <p class="text-muted small mb-0">Şu anda aktif devam eden şarj işlemi bulunmuyor.</p>
+                    }
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="zes-card">
+                    <h5 class="fw-bold mb-3">İstasyon &amp; Ünite Bakım Durumları</h5>
+                    <div class="d-grid gap-2">
+                        @foreach (var b in Model.Veri.Bakimlar)
+                        {
+                            <div class="p-3 rounded-3 bg-light border">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <strong>@(b.Makine?.MakineKodu ?? $"Ünite #{b.MakineID}")</strong>
+                                    <span class="status-pill @(b.BakimSonucu.Contains("Başarılı") ? "status-basarili" : "status-dolu")">@b.BakimSonucu</span>
+                                </div>
+                                <div class="small text-muted mb-1">@b.BakimAciklamasi</div>
+                                <div class="small text-secondary">@b.BakimTarihi.ToString("dd.MM.yyyy HH:mm")</div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Yaklaşan Rezervasyonlar ve Enerji Tüketimi -->
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="zes-card p-0 overflow-hidden">
+                    <div class="px-4 py-3 bg-light border-bottom d-flex justify-content-between align-items-center">
+                        <h5 class="fw-bold mb-0">Aktif Şarj Rezervasyonları</h5>
+                        <a asp-page="/Istasyonlar" class="small fw-bold text-primary">Yeni Rezervasyon →</a>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table zes-table">
+                            <thead>
+                                <tr>
+                                    <th>Ünite</th>
+                                    <th>Başlangıç</th>
+                                    <th>Bitiş</th>
+                                    <th>Durum</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.Veri.Rezervasyonlar.Any())
+                                {
+                                    @foreach (var r in Model.Veri.Rezervasyonlar)
+                                    {
+                                        <tr>
+                                            <td><strong>@(r.Makine?.MakineKodu ?? $"#{r.MakineID}")</strong></td>
+                                            <td>@r.BaslangicTarihi.ToString("dd.MM HH:mm")</td>
+                                            <td>@r.BitisTarihi.ToString("dd.MM HH:mm")</td>
+                                            <td><span class="status-pill @(r.RezervasyonDurumu == "Aktif" ? "status-aktif" : "status-dolu")">@r.RezervasyonDurumu</span></td>
+                                        </tr>
+                                    }
+                                }
+                                else
+                                {
+                                    <tr>
+                                        <td colspan="4" class="text-muted text-center py-4">Henüz aktif rezervasyon kaydı bulunmuyor.</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                <div class="zes-card p-0 overflow-hidden">
+                    <div class="px-4 py-3 bg-light border-bottom">
+                        <h5 class="fw-bold mb-0">Ünite Bazlı Enerji Tüketimi</h5>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table zes-table">
+                            <thead>
+                                <tr>
+                                    <th>Ünite</th>
+                                    <th>Ölçüm Tarihi</th>
+                                    <th>Tüketilen Enerji</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var e in Model.Veri.EnerjiTuketimleri)
+                                {
+                                    <tr>
+                                        <td><strong>@(e.Makine?.MakineKodu ?? $"Ünite #{e.MakineID}")</strong></td>
+                                        <td>@e.OlcumTarihi.ToString("dd.MM.yyyy HH:mm")</td>
+                                        <td><span class="badge bg-success bg-opacity-10 text-success fw-bold">@e.TuketilenEnerjiKWh.ToString("N2") kWh</span></td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
