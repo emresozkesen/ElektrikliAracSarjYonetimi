@@ -1,4 +1,5 @@
 using ElektrikliAracSarjYonetimi.Models;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace ElektrikliAracSarjYonetimi.Data;
@@ -9,8 +10,53 @@ namespace ElektrikliAracSarjYonetimi.Data;
 /// </summary>
 public static class DbSeeder
 {
+    private static volatile bool _initialized;
+
+    /// <summary>
+    /// Önce appsettings.json içindeki bağlantıyı dener; kurulu değilse yaygın MSSQL örneklerini
+    /// (.\SQLEXPRESS, .\SQLEXPRESS01, (localdb)\mssqllocaldb, .) sırayla kontrol eder.
+    /// </summary>
+    public static string ResolveConnectionString(string? configuredConnectionString)
+    {
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(configuredConnectionString))
+            candidates.Add(configuredConnectionString);
+
+        var fallbackServers = new[] { @".\SQLEXPRESS", @".\SQLEXPRESS01", ".", @"(localdb)\mssqllocaldb" };
+        foreach (var srv in fallbackServers)
+        {
+            var cs = $"Server={srv};Database=ElektrikliAracSarjYonetimiDb;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True;Connect Timeout=2";
+            if (!candidates.Contains(cs, StringComparer.OrdinalIgnoreCase))
+                candidates.Add(cs);
+        }
+
+        foreach (var cs in candidates)
+        {
+            try
+            {
+                var sb = new SqlConnectionStringBuilder(cs)
+                {
+                    InitialCatalog = "master",
+                    ConnectTimeout = 2
+                };
+                using var conn = new SqlConnection(sb.ConnectionString);
+                conn.Open();
+                return cs;
+            }
+            catch
+            {
+                // Bu SQL Server örneği bu bilgisayarda mevcut değil; bir sonrakini dene.
+            }
+        }
+
+        return configuredConnectionString ?? candidates[0];
+    }
+
     public static async Task InitializeAsync(SarjYonetimDbContext db, CancellationToken cancellationToken = default)
     {
+        if (_initialized && await db.Database.CanConnectAsync(cancellationToken))
+            return;
+
         // Veritabanı ve 30 tablo yoksa Code-First şemasına göre oluşturur.
         await db.Database.EnsureCreatedAsync(cancellationToken);
 
@@ -46,7 +92,10 @@ END";
         await db.Database.ExecuteSqlRawAsync(triggerSql, cancellationToken);
 
         if (await db.IstasyonKonumlari.AnyAsync(cancellationToken))
+        {
+            _initialized = true;
             return;
+        }
 
         var konumlar = new[]
         {
@@ -278,5 +327,6 @@ END";
         );
 
         await db.SaveChangesAsync(cancellationToken);
+        _initialized = true;
     }
 }

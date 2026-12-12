@@ -12,12 +12,30 @@ builder.Services.AddDataProtection()
 
 builder.Services.AddRazorPages();
 
+var resolvedConnection = DbSeeder.ResolveConnectionString(
+    builder.Configuration.GetConnectionString("DefaultConnection"));
+
 builder.Services.AddDbContext<SarjYonetimDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(resolvedConnection));
 
 builder.Services.AddScoped<SarjVeriServisi>();
 
 var app = builder.Build();
+
+// Uygulama açılışında veritabanı yoksa otomatik oluştur ve örnek verileri yükle.
+using (var scope = app.Services.CreateScope())
+{
+    try
+    {
+        var db = scope.ServiceProvider.GetRequiredService<SarjYonetimDbContext>();
+        await DbSeeder.InitializeAsync(db);
+        Console.WriteLine($"[YIM DB] Hazir -> {db.Database.GetDbConnection().DataSource} / {db.Database.GetDbConnection().Database}");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[YIM DB] SQL Server baglantisi kurulamadi (Demo modu): {ex.Message}");
+    }
+}
 
 if (!app.Environment.IsDevelopment())
 {
