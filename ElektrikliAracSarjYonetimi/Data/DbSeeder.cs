@@ -60,6 +60,31 @@ public static class DbSeeder
         // Veritabanı ve 30 tablo yoksa Code-First şemasına göre oluşturur.
         await db.Database.EnsureCreatedAsync(cancellationToken);
 
+        // ACID - Durability (Ders 11, slayt 10 ve 14-16):
+        // Her COMMIT önce transaction log'a (LDF) diske yazılır (WAL).
+        // Elektrik kesilse bile commit edilmiş işlemler kaybolmaz,
+        // yarım kalan işlemler SQL Server açılınca geri alınır.
+        // DELAYED_DURABILITY = DISABLED -> tam dayanıklı commit zorunlu.
+        await db.Database.ExecuteSqlRawAsync(
+            "ALTER DATABASE CURRENT SET DELAYED_DURABILITY = DISABLED;",
+            cancellationToken);
+/*
+        // ===== JOB (Ders 10, slayt 67: T-SQL ile Basit Job Oluşturma) =====
+        await db.Database.ExecuteSqlRawAsync(@"
+EXEC msdb.dbo.sp_add_job
+    @job_name = N'IstasyonJob';
+
+EXEC msdb.dbo.sp_add_jobstep
+    @job_name = N'IstasyonJob',
+    @step_name = N'Listele',
+    @subsystem = N'TSQL',
+    @database_name = N'ElektrikliAracSarjYonetimiDb',
+    @command =
+      N'EXEC dbo.usp_IstasyonMakineleriListele;';
+
+EXEC msdb.dbo.sp_add_jobserver
+    @job_name = N'IstasyonJob';", cancellationToken);
+*/
         // Çakışan rezervasyonları engelleyen trigger MSSQL üzerinde yoksa oluştur.
         const string triggerSql = @"
 IF OBJECT_ID(N'dbo.TR_SarjRezervasyonlari_CakismaEngelle', N'TR') IS NULL
@@ -544,7 +569,32 @@ BEGIN
       AND s.BaslangicTarihi < @Bitis
     ORDER BY s.BaslangicTarihi DESC;
 
+
     SET @ToplamKayit = @@ROWCOUNT;
+END;",
+            @"
+CREATE OR ALTER PROCEDURE dbo.usp_SarjiBitir
+    @SarjIslemiID INT, @Tutar DECIMAL(18,2), @Dakika INT, @OdemeYontemiID INT
+AS
+BEGIN
+    SET XACT_ABORT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        UPDATE dbo.SarjIslemleri
+        SET IslemDurumu = N'Tamamlandı', BitisTarihi = SYSDATETIME()
+        WHERE SarjIslemiID = @SarjIslemiID;
+
+        INSERT INTO dbo.Faturalar (SarjIslemiID, KullanimSuresi, Tutar)
+        VALUES (@SarjIslemiID, @Dakika, @Tutar);
+
+        INSERT INTO dbo.Odemeler (SarjIslemiID, Tutar, OdemeDurumu, OdemeYontemiID)
+        VALUES (@SarjIslemiID, @Tutar, N'Başarılı', @OdemeYontemiID);
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
 END;"
         };
 

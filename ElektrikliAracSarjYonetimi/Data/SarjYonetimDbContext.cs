@@ -219,6 +219,7 @@ public class SarjYonetimDbContext : DbContext
         {
             entity.ToTable(t =>
             {
+                t.HasTrigger("TR_SarjRezervasyonlari_CakismaEngelle");
                 t.HasCheckConstraint("CK_SarjRezervasyonlari_Tarih", "BitisTarihi > BaslangicTarihi");
                 t.HasCheckConstraint("CK_SarjRezervasyonlari_Durum", "RezervasyonDurumu IN (N'Aktif', N'Tamamlandı', N'İptal Edildi')");
             });
