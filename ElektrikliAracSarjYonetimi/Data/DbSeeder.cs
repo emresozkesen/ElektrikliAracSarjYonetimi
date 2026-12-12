@@ -1,4 +1,5 @@
 using ElektrikliAracSarjYonetimi.Models;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace ElektrikliAracSarjYonetimi.Data;
@@ -9,11 +10,81 @@ namespace ElektrikliAracSarjYonetimi.Data;
 /// </summary>
 public static class DbSeeder
 {
+    private static volatile bool _initialized;
+
+    /// <summary>
+    /// Önce appsettings.json içindeki bağlantıyı dener; kurulu değilse yaygın MSSQL örneklerini
+    /// (.\SQLEXPRESS, .\SQLEXPRESS01, (localdb)\mssqllocaldb, .) sırayla kontrol eder.
+    /// </summary>
+    public static string ResolveConnectionString(string? configuredConnectionString)
+    {
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(configuredConnectionString))
+            candidates.Add(configuredConnectionString);
+
+        var fallbackServers = new[] { @".\SQLEXPRESS", @".\SQLEXPRESS01", ".", @"(localdb)\mssqllocaldb" };
+        foreach (var srv in fallbackServers)
+        {
+            var cs = $"Server={srv};Database=ElektrikliAracSarjYonetimiDb;Trusted_Connection=True;MultipleActiveResultSets=true;TrustServerCertificate=True;Connect Timeout=2";
+            if (!candidates.Contains(cs, StringComparer.OrdinalIgnoreCase))
+                candidates.Add(cs);
+        }
+
+        foreach (var cs in candidates)
+        {
+            try
+            {
+                var sb = new SqlConnectionStringBuilder(cs)
+                {
+                    InitialCatalog = "master",
+                    ConnectTimeout = 2
+                };
+                using var conn = new SqlConnection(sb.ConnectionString);
+                conn.Open();
+                return cs;
+            }
+            catch
+            {
+                // Bu SQL Server örneği bu bilgisayarda mevcut değil; bir sonrakini dene.
+            }
+        }
+
+        return configuredConnectionString ?? candidates[0];
+    }
+
     public static async Task InitializeAsync(SarjYonetimDbContext db, CancellationToken cancellationToken = default)
     {
+        if (_initialized && await db.Database.CanConnectAsync(cancellationToken))
+            return;
+
         // Veritabanı ve 30 tablo yoksa Code-First şemasına göre oluşturur.
         await db.Database.EnsureCreatedAsync(cancellationToken);
 
+        // ACID - Durability (Ders 11, slayt 10 ve 14-16):
+        // Her COMMIT önce transaction log'a (LDF) diske yazılır (WAL).
+        // Elektrik kesilse bile commit edilmiş işlemler kaybolmaz,
+        // yarım kalan işlemler SQL Server açılınca geri alınır.
+        // DELAYED_DURABILITY = DISABLED -> tam dayanıklı commit zorunlu.
+        await db.Database.ExecuteSqlRawAsync(
+            "ALTER DATABASE CURRENT SET DELAYED_DURABILITY = DISABLED;",
+            cancellationToken);
+/*
+        // ===== JOB (Ders 10, slayt 67: T-SQL ile Basit Job Oluşturma) =====
+        await db.Database.ExecuteSqlRawAsync(@"
+EXEC msdb.dbo.sp_add_job
+    @job_name = N'IstasyonJob';
+
+EXEC msdb.dbo.sp_add_jobstep
+    @job_name = N'IstasyonJob',
+    @step_name = N'Listele',
+    @subsystem = N'TSQL',
+    @database_name = N'ElektrikliAracSarjYonetimiDb',
+    @command =
+      N'EXEC dbo.usp_IstasyonMakineleriListele;';
+
+EXEC msdb.dbo.sp_add_jobserver
+    @job_name = N'IstasyonJob';", cancellationToken);
+*/
         // Çakışan rezervasyonları engelleyen trigger MSSQL üzerinde yoksa oluştur.
         const string triggerSql = @"
 IF OBJECT_ID(N'dbo.TR_SarjRezervasyonlari_CakismaEngelle', N'TR') IS NULL
@@ -45,8 +116,14 @@ BEGIN
 END";
         await db.Database.ExecuteSqlRawAsync(triggerSql, cancellationToken);
 
+        await EnsureFunctionsAsync(db, cancellationToken);
+        await EnsureProceduresAsync(db, cancellationToken);
+
         if (await db.IstasyonKonumlari.AnyAsync(cancellationToken))
+        {
+            _initialized = true;
             return;
+        }
 
         var konumlar = new[]
         {
@@ -278,5 +355,252 @@ END";
         );
 
         await db.SaveChangesAsync(cancellationToken);
+        _initialized = true;
+    }
+
+    private static async Task EnsureFunctionsAsync(SarjYonetimDbContext db, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(@"
+CREATE OR ALTER FUNCTION dbo.fn_IndirimliSarjTutari
+(
+    @TuketilenKWh DECIMAL(10,3),
+    @BirimFiyatKWh DECIMAL(10,4),
+    @IndirimYuzdesi DECIMAL(5,2)
+)
+RETURNS DECIMAL(18,2)
+WITH INLINE = ON
+AS
+BEGIN
+    RETURN CAST(
+        COALESCE(@TuketilenKWh, 0) * COALESCE(@BirimFiyatKWh, 0)
+        * (1 - (COALESCE(@IndirimYuzdesi, 0) / 100.0))
+        AS DECIMAL(18,2)
+    );
+END;", cancellationToken);
+        }
+        catch
+        {
+            await db.Database.ExecuteSqlRawAsync(@"
+CREATE OR ALTER FUNCTION dbo.fn_IndirimliSarjTutari
+(
+    @TuketilenKWh DECIMAL(10,3),
+    @BirimFiyatKWh DECIMAL(10,4),
+    @IndirimYuzdesi DECIMAL(5,2)
+)
+RETURNS DECIMAL(18,2)
+AS
+BEGIN
+    RETURN CAST(
+        COALESCE(@TuketilenKWh, 0) * COALESCE(@BirimFiyatKWh, 0)
+        * (1 - (COALESCE(@IndirimYuzdesi, 0) / 100.0))
+        AS DECIMAL(18,2)
+    );
+END;", cancellationToken);
+        }
+
+        var sqlStatements = new[]
+        {
+            @"
+CREATE OR ALTER FUNCTION dbo.fn_MakineOrtalamaPuan
+(
+    @MakineID INT
+)
+RETURNS DECIMAL(3,2)
+AS
+BEGIN
+    DECLARE @Ortalama DECIMAL(3,2);
+    SELECT @Ortalama = AVG(CAST(Puan AS DECIMAL(3,2)))
+    FROM dbo.SarjMakinesiPuanlamalari
+    WHERE MakineID = @MakineID;
+    RETURN COALESCE(@Ortalama, 0.00);
+END;",
+            @"
+CREATE OR ALTER FUNCTION dbo.fn_KullaniciToplamEnerjiKWh
+(
+    @KullaniciID INT
+)
+RETURNS DECIMAL(12,3)
+AS
+BEGIN
+    DECLARE @ToplamKWh DECIMAL(12,3);
+    SELECT @ToplamKWh = SUM(TuketilenEnerjiKWh)
+    FROM dbo.SarjIslemleri
+    WHERE KullaniciID = @KullaniciID
+      AND IslemDurumu = N'Tamamlandı';
+    RETURN COALESCE(@ToplamKWh, 0.000);
+END;",
+            @"
+CREATE OR ALTER FUNCTION dbo.fn_IstasyonMusaitMakineSayisi
+(
+    @IstasyonID INT
+)
+RETURNS INT
+AS
+BEGIN
+    DECLARE @MusaitSayi INT;
+    SELECT @MusaitSayi = COUNT(*)
+    FROM dbo.SarjMakineleri
+    WHERE IstasyonID = @IstasyonID
+      AND MakineDurumu = N'Boş';
+    RETURN COALESCE(@MusaitSayi, 0);
+END;",
+            @"
+CREATE OR ALTER FUNCTION dbo.fn_SehreGoreMusaitMakineler
+(
+    @Il NVARCHAR(60)
+)
+RETURNS TABLE
+AS
+RETURN
+(
+    SELECT
+        i.IstasyonID,
+        i.IstasyonAdi,
+        k.Il,
+        k.Ilce,
+        k.Adres,
+        m.MakineID,
+        m.MakineKodu,
+        m.MakineDurumu,
+        u.UrunAdi,
+        u.ElektrikTuru,
+        st.SarjTipiAdi
+    FROM dbo.Istasyonlar AS i
+    INNER JOIN dbo.IstasyonKonumlari AS k ON k.KonumID = i.IstasyonKonumID
+    INNER JOIN dbo.SarjMakineleri AS m ON m.IstasyonID = i.IstasyonID
+    INNER JOIN dbo.Urunler AS u ON u.UrunID = m.UrunID
+    INNER JOIN dbo.SarjTipleri AS st ON st.SarjTipiID = u.SarjTipiID
+    WHERE k.Il = @Il
+      AND i.IstasyonDurumu = N'Aktif'
+      AND m.MakineDurumu = N'Boş'
+);",
+            @"
+CREATE OR ALTER FUNCTION dbo.fn_TarihAraligiSarjOzeti
+(
+    @Baslangic DATETIME2,
+    @Bitis DATETIME2
+)
+RETURNS TABLE
+AS
+RETURN
+(
+    SELECT
+        i.IstasyonID,
+        i.IstasyonAdi,
+        COUNT(DISTINCT s.SarjIslemiID) AS ToplamIslemSayisi,
+        COALESCE(SUM(s.TuketilenEnerjiKWh), 0) AS ToplamEnerjiKWh,
+        COALESCE(SUM(CASE WHEN o.OdemeDurumu = N'Başarılı' THEN o.Tutar ELSE 0 END), 0) AS ToplamGelirTL
+    FROM dbo.Istasyonlar AS i
+    LEFT JOIN dbo.SarjMakineleri AS m ON m.IstasyonID = i.IstasyonID
+    LEFT JOIN dbo.SarjIslemleri AS s
+        ON s.MakineID = m.MakineID
+       AND s.IslemDurumu = N'Tamamlandı'
+       AND s.BaslangicTarihi >= @Baslangic
+       AND s.BaslangicTarihi < @Bitis
+    LEFT JOIN dbo.Odemeler AS o ON o.SarjIslemiID = s.SarjIslemiID
+    GROUP BY i.IstasyonID, i.IstasyonAdi
+);"
+        };
+
+        foreach (var sql in sqlStatements)
+        {
+            await db.Database.ExecuteSqlRawAsync(sql, cancellationToken);
+        }
+    }
+
+    private static async Task EnsureProceduresAsync(SarjYonetimDbContext db, CancellationToken cancellationToken)
+    {
+        var procStatements = new[]
+        {
+            @"
+CREATE OR ALTER PROCEDURE dbo.usp_IstasyonMakineleriListele
+    @Il NVARCHAR(60) = NULL,
+    @MakineDurumu NVARCHAR(30) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        i.IstasyonID,
+        i.IstasyonAdi,
+        k.Il,
+        k.Ilce,
+        m.MakineID,
+        m.MakineKodu,
+        m.MakineDurumu,
+        u.UrunAdi,
+        u.ElektrikTuru,
+        dbo.fn_MakineOrtalamaPuan(m.MakineID) AS OrtalamaPuan
+    FROM dbo.Istasyonlar AS i
+    INNER JOIN dbo.IstasyonKonumlari AS k ON k.KonumID = i.IstasyonKonumID
+    INNER JOIN dbo.SarjMakineleri AS m ON m.IstasyonID = i.IstasyonID
+    INNER JOIN dbo.Urunler AS u ON u.UrunID = m.UrunID
+    WHERE (@Il IS NULL OR k.Il = @Il)
+      AND (@MakineDurumu IS NULL OR m.MakineDurumu = @MakineDurumu)
+    ORDER BY k.Il, i.IstasyonAdi, m.MakineKodu;
+END;",
+            @"
+CREATE OR ALTER PROCEDURE dbo.usp_TarihAraligiIslemRaporu
+    @Baslangic DATETIME2,
+    @Bitis DATETIME2,
+    @ToplamKayit INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        s.SarjIslemiID,
+        ku.KullaniciAdi + N' ' + ku.KullaniciSoyadi AS Surucu,
+        a.Plaka,
+        i.IstasyonAdi,
+        m.MakineKodu,
+        s.BaslangicTarihi,
+        s.BitisTarihi,
+        s.TuketilenEnerjiKWh,
+        s.IslemDurumu
+    FROM dbo.SarjIslemleri AS s
+    INNER JOIN dbo.Kullanicilar AS ku ON ku.KullaniciID = s.KullaniciID
+    INNER JOIN dbo.Araclar AS a ON a.AracID = s.AracID
+    INNER JOIN dbo.SarjMakineleri AS m ON m.MakineID = s.MakineID
+    INNER JOIN dbo.Istasyonlar AS i ON i.IstasyonID = m.IstasyonID
+    WHERE s.BaslangicTarihi >= @Baslangic
+      AND s.BaslangicTarihi < @Bitis
+    ORDER BY s.BaslangicTarihi DESC;
+
+
+    SET @ToplamKayit = @@ROWCOUNT;
+END;",
+            @"
+CREATE OR ALTER PROCEDURE dbo.usp_SarjiBitir
+    @SarjIslemiID INT, @Tutar DECIMAL(18,2), @Dakika INT, @OdemeYontemiID INT
+AS
+BEGIN
+    SET XACT_ABORT ON;
+    BEGIN TRY
+        BEGIN TRANSACTION;
+        UPDATE dbo.SarjIslemleri
+        SET IslemDurumu = N'Tamamlandı', BitisTarihi = SYSDATETIME()
+        WHERE SarjIslemiID = @SarjIslemiID;
+
+        INSERT INTO dbo.Faturalar (SarjIslemiID, KullanimSuresi, Tutar)
+        VALUES (@SarjIslemiID, @Dakika, @Tutar);
+
+        INSERT INTO dbo.Odemeler (SarjIslemiID, Tutar, OdemeDurumu, OdemeYontemiID)
+        VALUES (@SarjIslemiID, @Tutar, N'Başarılı', @OdemeYontemiID);
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;"
+        };
+
+        foreach (var sql in procStatements)
+        {
+            await db.Database.ExecuteSqlRawAsync(sql, cancellationToken);
+        }
     }
 }

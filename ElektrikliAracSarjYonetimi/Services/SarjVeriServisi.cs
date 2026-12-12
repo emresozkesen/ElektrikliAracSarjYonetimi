@@ -117,12 +117,8 @@ public class SarjVeriServisi
     {
         try
         {
-            var canConnect = await _db.Database.CanConnectAsync(ct);
-            if (canConnect)
-            {
-                await DbSeeder.InitializeAsync(_db, ct);
-                return await LoadFromDatabaseAsync(ct);
-            }
+            await DbSeeder.InitializeAsync(_db, ct);
+            return await LoadFromDatabaseAsync(ct);
         }
         catch
         {
@@ -328,9 +324,6 @@ public class SarjVeriServisi
 
         try
         {
-            if (!await _db.Database.CanConnectAsync(ct))
-                return (true, "Önizleme modunda rezervasyon simüle edildi. MSSQL bağlandığında veritabanına kaydedilir.");
-
             await DbSeeder.InitializeAsync(_db, ct);
 
             var cakisma = await _db.SarjRezervasyonlari.AnyAsync(r =>
@@ -374,9 +367,6 @@ public class SarjVeriServisi
 
         try
         {
-            if (!await _db.Database.CanConnectAsync(ct))
-                return (true, "Talebiniz önizleme modunda alındı. MSSQL bağlandığında ilgili tabloya yazılır.");
-
             await DbSeeder.InitializeAsync(_db, ct);
             var kullanici = await _db.Kullanicilar.OrderBy(k => k.KullaniciID).FirstOrDefaultAsync(ct);
             if (kullanici is null)
@@ -428,9 +418,6 @@ public class SarjVeriServisi
 
         try
         {
-            if (!await _db.Database.CanConnectAsync(ct))
-                return (true, "Yorum ve puanınız önizleme modunda kaydedildi.");
-
             await DbSeeder.InitializeAsync(_db, ct);
 
             Kullanici? kullanici = null;
@@ -514,8 +501,7 @@ public class SarjVeriServisi
     {
         try
         {
-            if (!await _db.Database.CanConnectAsync(ct))
-                return (true, "Geri bildiriminiz alındı.", mevcutTepki == begeniMi ? null : begeniMi);
+            await DbSeeder.InitializeAsync(_db, ct);
 
             var yorum = await _db.SarjMakinesiYorumlari.FirstOrDefaultAsync(y => y.YorumID == yorumId, ct);
             if (yorum is null)
