@@ -68,23 +68,44 @@ public static class DbSeeder
         await db.Database.ExecuteSqlRawAsync(
             "ALTER DATABASE CURRENT SET DELAYED_DURABILITY = DISABLED;",
             cancellationToken);
-/*
-        // ===== JOB (Ders 10, slayt 67: T-SQL ile Basit Job Oluşturma) =====
+        /*
+        // ===== INDEX'LER (Ders 9) =====
         await db.Database.ExecuteSqlRawAsync(@"
-EXEC msdb.dbo.sp_add_job
-    @job_name = N'IstasyonJob';
+-- 1) Basit Nonclustered Index (slayt 11)
+CREATE NONCLUSTERED INDEX IX_SarjMakinesiPuanlamalari_KullaniciID
+ON dbo.SarjMakinesiPuanlamalari(KullaniciID);
 
-EXEC msdb.dbo.sp_add_jobstep
-    @job_name = N'IstasyonJob',
-    @step_name = N'Listele',
-    @subsystem = N'TSQL',
-    @database_name = N'ElektrikliAracSarjYonetimiDb',
-    @command =
-      N'EXEC dbo.usp_IstasyonMakineleriListele;';
+-- 2) Composite Index (slayt 16)
+CREATE INDEX IX_SarjIslemleri_Makine_Kullanici
+ON dbo.SarjIslemleri(MakineID, KullaniciID);
 
-EXEC msdb.dbo.sp_add_jobserver
-    @job_name = N'IstasyonJob';", cancellationToken);
-*/
+-- 3) INCLUDE Index (slayt 18)
+CREATE INDEX IX_Faturalar_SarjIslemi_Tutar
+ON dbo.Faturalar(SarjIslemiID)
+INCLUDE (Tutar);
+
+-- 4) Filtered Index (slayt 19)
+CREATE INDEX IX_SarjRezervasyonlari_Makine_Aktif
+ON dbo.SarjRezervasyonlari(MakineID)
+WHERE RezervasyonDurumu = N'Aktif';", cancellationToken);
+        */
+        /*
+                // ===== JOB (Ders 10, slayt 67: T-SQL ile Basit Job Oluşturma) =====
+                await db.Database.ExecuteSqlRawAsync(@"
+        EXEC msdb.dbo.sp_add_job
+            @job_name = N'IstasyonJob';
+
+        EXEC msdb.dbo.sp_add_jobstep
+            @job_name = N'IstasyonJob',
+            @step_name = N'Listele',
+            @subsystem = N'TSQL',
+            @database_name = N'ElektrikliAracSarjYonetimiDb',
+            @command =
+              N'EXEC dbo.usp_IstasyonMakineleriListele;';
+
+        EXEC msdb.dbo.sp_add_jobserver
+            @job_name = N'IstasyonJob';", cancellationToken);
+        */
         // Çakışan rezervasyonları engelleyen trigger MSSQL üzerinde yoksa oluştur.
         const string triggerSql = @"
 IF OBJECT_ID(N'dbo.TR_SarjRezervasyonlari_CakismaEngelle', N'TR') IS NULL
