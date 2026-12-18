@@ -454,3 +454,24 @@ function initCouponCopy() {
         });
     });
 }
+
+// ===== Ana sayfa arka plan videosu =====
+(function () {
+    var hero = document.querySelector('.zes-hero');
+    if (!hero) return;
+
+    var video = document.createElement('video');
+    video.src = '/video/hero.mp4';
+    video.autoplay = true;
+    video.muted = true;      // sessiz (tarayıcılar sesli otomatik oynatmaya izin vermez)
+    video.loop = true;       // sürekli döner
+    video.playsInline = true;
+    video.className = 'zes-hero-video';
+    hero.prepend(video);
+
+    // Sağ altta YİM yazısı
+    var marka = document.createElement('div');
+    marka.className = 'zes-hero-marka';
+    marka.textContent = 'YİM';
+    hero.appendChild(marka);
+})();

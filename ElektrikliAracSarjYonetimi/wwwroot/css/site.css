@@ -573,3 +573,110 @@ a {
     border-radius: 14px;
     padding: 0.9rem 1rem;
 }
+
+/* ===== Ana sayfa video arka planı ===== */
+.zes-hero {
+    background: #051324; /* eski yeşil-mavi tema kaldırıldı */
+}
+
+.zes-hero-bg-canvas {
+    display: none; /* eski animasyon gizlendi */
+}
+
+.zes-hero-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 0;
+    pointer-events: none;
+}
+
+.zes-hero-overlay {
+    background: rgba(5, 19, 36, 0.55) !important; /* yazılar okunsun diye koyu perde */
+    z-index: 1;
+}
+
+.zes-hero .container {
+    position: relative;
+    z-index: 2;
+}
+
+.zes-hero-marka {
+    position: absolute;
+    right: 32px;
+    bottom: 120px;
+    z-index: 2;
+    font-size: 64px;
+    font-weight: 800;
+    letter-spacing: 4px;
+    color: rgba(255, 255, 255, 0.85);
+    text-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+}
+
+/* Başlık tek renk (beyaz) */
+.zes-hero-title span {
+    background: none;
+    -webkit-background-clip: initial;
+    -webkit-text-fill-color: #ffffff;
+    color: #ffffff;
+}
+
+/* Canlı takip kartı biraz daha sağda */
+@media (min-width: 1200px) {
+    .zes-telemetry-col {
+        transform: translateX(90px);
+    }
+}
+
+/* ===== Canlı Şarj Telemetrisi kartı: sade / kurumsal renkler ===== */
+.zes-telemetry-col > div {
+    background: rgba(10, 18, 32, 0.82) !important;
+    border: 1px solid rgba(255, 255, 255, 0.10) !important;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+
+/* Üstteki küçük etiketler (Canlı Şarj Telemetrisi / Canlı İzleme) */
+.zes-telemetry-col .badge {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #e2e8f0 !important;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    font-weight: 600;
+}
+
+    /* Plaka etiketi */
+    .zes-telemetry-col .badge.bg-primary {
+        background: #1e3a5f !important;
+        color: #ffffff !important;
+    }
+
+/* İçteki araç kutusu */
+.zes-telemetry-col .rounded-3,
+.zes-telemetry-col [style*="46, 229, 157"] {
+    background: rgba(255, 255, 255, 0.04) !important;
+    border: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Renkli yazılar -> sade gri / beyaz */
+.zes-telemetry-col .text-info {
+    color: #94a3b8 !important;
+}
+
+.zes-telemetry-col .text-secondary {
+    color: #8b9bb0 !important;
+}
+
+/* Batarya çubuğu tek renk mavi */
+.zes-telemetry-col .zes-progress {
+    background: rgba(255, 255, 255, 0.10);
+}
+
+.zes-telemetry-col .zes-progress-bar {
+    background: #3b82f6;
+}
+
+/* Alttaki 3 ikon kutusu: renkleri soluklaştır */
+.zes-telemetry-col svg {
+    filter: grayscale(0.85) brightness(1.1);
+}
