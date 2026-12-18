@@ -42,65 +42,8 @@
                         </span>
                     </div>
 
-                    <!-- Dinamik Türkiye Ağı SVG Haritası -->
-                    @{
-                        var sehirGruplari = Model.Veri.Istasyonlar
-                            .GroupBy(i => i.Il)
-                            .Select(g => new
-                            {
-                                Il = g.Key,
-                                IstasyonSayisi = g.Count(),
-                                TumBakimda = g.All(x => x.IstasyonDurumu == "Bakımda"),
-                                OrtEnlem = (double)g.Average(x => x.Enlem),
-                                OrtBoylam = (double)g.Average(x => x.Boylam)
-                            })
-                            .ToList();
-
-                        (double X, double Y, double TextY) GetMapPoint(string il, double enlem, double boylam) => il switch
-                        {
-                            "İstanbul" => (180, 108, 86),
-                            "Bursa" => (175, 148, 170),
-                            "İzmir" => (115, 188, 212),
-                            "Ankara" => (355, 132, 110),
-                            "Antalya" => (295, 232, 254),
-                            _ => (
-                                Math.Clamp(60 + ((boylam - 26.0) / 19.0) * 660, 75, 725),
-                                Math.Clamp(250 - ((enlem - 36.0) / 6.0) * 175, 75, 250),
-                                Math.Clamp(250 - ((enlem - 36.0) / 6.0) * 175, 75, 250) - 20
-                            )
-                        };
-                    }
-                    <svg viewBox="0 0 800 320" class="w-100 rounded-3" style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);">
-                        <path d="M55,115 Q130,65 240,78 T460,70 T675,85 L745,145 Q720,235 615,245 T390,255 T165,240 L60,185 Z"
-                              fill="rgba(0, 168, 232, 0.10)" stroke="rgba(46, 229, 157, 0.35)" stroke-width="2" />
-                        <line x1="180" y1="108" x2="355" y2="132" stroke="rgba(56,189,248,0.35)" stroke-dasharray="5 5" stroke-width="1.5" />
-                        <line x1="180" y1="108" x2="115" y2="188" stroke="rgba(56,189,248,0.35)" stroke-dasharray="5 5" stroke-width="1.5" />
-                        <line x1="180" y1="108" x2="175" y2="148" stroke="rgba(56,189,248,0.35)" stroke-dasharray="5 5" stroke-width="1.5" />
-                        <line x1="355" y1="132" x2="295" y2="232" stroke="rgba(56,189,248,0.35)" stroke-dasharray="5 5" stroke-width="1.5" />
-
-                        @foreach (var sehir in sehirGruplari)
-                        {
-                            var pt = GetMapPoint(sehir.Il, sehir.OrtEnlem, sehir.OrtBoylam);
-                            var pinColor = sehir.TumBakimda ? "#F59E0B" : "#2EE59D";
-                            var haloColor = sehir.TumBakimda ? "rgba(245, 158, 11, 0.28)" : "rgba(0, 200, 150, 0.26)";
-                            var labelText = sehir.TumBakimda
-                                ? $"{sehir.Il} ({sehir.IstasyonSayisi} • Bakım)"
-                                : $"{sehir.Il} ({sehir.IstasyonSayisi})";
-
-                            <g class="zes-map-pin" onclick="var f=document.getElementById('filterIl'); if(f){ f.value='@sehir.Il'; f.dispatchEvent(new Event('change')); }">
-                                <circle cx="@pt.X.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
-                                        cy="@pt.Y.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
-                                        r="14" fill="@haloColor" />
-                                <circle cx="@pt.X.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
-                                        cy="@pt.Y.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
-                                        r="7" fill="@pinColor" />
-                                <text x="@pt.X.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
-                                      y="@pt.TextY.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)"
-                                      fill="@(sehir.TumBakimda ? "#fde68a" : "#ffffff")"
-                                      font-size="12" font-weight="700" text-anchor="middle">@labelText</text>
-                            </g>
-                        }
-                    </svg>
+                    <!-- Gerçek Türkiye Haritası (Leaflet + OpenStreetMap) -->
+                    <div id="turkiyeHarita" class="w-100 rounded-3" style="height: 340px;"></div>
                 </div>
             </div>
 
@@ -313,3 +256,36 @@
         </div>
     </div>
 </section>
+
+@section Scripts {
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Haritayı Türkiye'nin ortasına odakla
+        var harita = L.map('turkiyeHarita').setView([39.0, 35.2], 6);
+
+        // Gerçek harita katmanı (OpenStreetMap)
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 18,
+            attribution: '&copy; OpenStreetMap'
+        }).addTo(harita);
+
+        // Veritabanındaki istasyonlar (filtreye göre)
+        var istasyonlar = [
+        @foreach (var ist in filtered)
+        {
+            @:{ ad: "@ist.IstasyonAdi", il: "@ist.Il", ilce: "@ist.Ilce", durum: "@ist.IstasyonDurumu", lat: @ist.Enlem.ToString(System.Globalization.CultureInfo.InvariantCulture), lng: @ist.Boylam.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+        }
+        ];
+
+        // Pinler: Aktif = yeşil, Bakımda = turuncu
+        istasyonlar.forEach(function (i) {
+            var renk = i.durum === 'Bakımda' ? '#F59E0B' : '#2EE59D';
+            L.circleMarker([i.lat, i.lng], {
+                radius: 8, color: '#ffffff', weight: 2, fillColor: renk, fillOpacity: 0.95
+            })
+            .addTo(harita)
+            .bindPopup('<b>' + i.ad + '</b><br>' + i.il + ' / ' + i.ilce + '<br>Durum: ' + i.durum);
+        });
+    </script>
+}
