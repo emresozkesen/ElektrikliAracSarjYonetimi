@@ -192,6 +192,7 @@ public class SarjYonetimDbContext : DbContext
         // Odemeler
         modelBuilder.Entity<Odeme>(entity =>
         {
+            entity.ToTable(t => t.HasTrigger("trg_Odemeler_Islem"));
             entity.ToTable(t => t.HasCheckConstraint(
                 "CK_Odemeler_Durum",
                 "OdemeDurumu IN (N'Başarılı', N'Bekliyor', N'Başarısız', N'İade Edildi')"));
@@ -206,6 +207,9 @@ public class SarjYonetimDbContext : DbContext
                 .HasForeignKey(o => o.OdemeYontemiID)
                 .OnDelete(DeleteBehavior.Restrict);
         });
+
+        modelBuilder.Entity<Fatura>().ToTable
+        (t => t.HasTrigger("trg_Faturalar_Islem"));
 
         // Faturalar
         modelBuilder.Entity<Fatura>()
