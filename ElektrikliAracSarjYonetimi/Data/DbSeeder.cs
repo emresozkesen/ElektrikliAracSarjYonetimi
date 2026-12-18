@@ -136,6 +136,138 @@ BEGIN
     END');
 END";
         await db.Database.ExecuteSqlRawAsync(triggerSql, cancellationToken);
+        // ===== Ders 12 sayfa 40 örneği: Odemeler ve Faturalar log trigger'ları =====
+        // Log tabloları yoksa oluştur
+        await db.Database.ExecuteSqlRawAsync(@"
+IF OBJECT_ID(N'dbo.OdemeIslemListesi', N'U') IS NULL
+CREATE TABLE dbo.OdemeIslemListesi (
+    OdemeIslemID INT IDENTITY(1,1) PRIMARY KEY,
+    OdemeID INT NOT NULL,
+    IslemTipi TINYINT NOT NULL,          -- 0 Insert, 1 Update, 2 Delete
+    Tutar DECIMAL(18,2) NOT NULL,
+    OdemeDurumu NVARCHAR(30) NOT NULL,
+    IslemTarihi DATETIME2 NOT NULL DEFAULT SYSDATETIME()
+);
+IF OBJECT_ID(N'dbo.FaturaIslemListesi', N'U') IS NULL
+CREATE TABLE dbo.FaturaIslemListesi (
+    FaturaIslemID INT IDENTITY(1,1) PRIMARY KEY,
+    FaturaID INT NOT NULL,
+    IslemTipi TINYINT NOT NULL,
+    Tutar DECIMAL(18,2) NOT NULL,
+    IslemTarihi DATETIME NOT NULL
+);", cancellationToken);
+
+        // Trigger 1: Odemeler
+        await db.Database.ExecuteSqlRawAsync(@"
+EXEC(N'
+CREATE OR ALTER TRIGGER dbo.trg_Odemeler_Islem
+ON dbo.Odemeler
+AFTER INSERT, UPDATE, DELETE
+AS
+DECLARE
+--0 Insert, 1 update, 2 delete
+@Islem INT
+BEGIN
+    IF NOT EXISTS(SELECT * FROM INSERTED)
+        SET @Islem=2
+    ELSE
+    BEGIN
+        IF NOT EXISTS(SELECT * FROM DELETED)
+            SET @Islem=0
+        ELSE
+            SET @Islem=1
+    END
+    IF (@Islem=0 OR @Islem=1)
+    BEGIN
+        DECLARE C_InsertUrUpdate CURSOR FOR SELECT OdemeID, Tutar, OdemeDurumu FROM inserted
+        DECLARE @OdemeID INT, @Tutar DECIMAL(18,2), @Durum NVARCHAR(30)
+        OPEN C_InsertUrUpdate
+        FETCH NEXT FROM C_InsertUrUpdate INTO @OdemeID, @Tutar, @Durum
+        WHILE @@FETCH_STATUS = 0
+        BEGIN
+            INSERT INTO OdemeIslemListesi(OdemeID, IslemTipi, Tutar, OdemeDurumu, IslemTarihi)
+            VALUES(@OdemeID, @Islem, @Tutar, @Durum, GETDATE());
+            FETCH NEXT FROM C_InsertUrUpdate INTO @OdemeID, @Tutar, @Durum
+        END
+        CLOSE C_InsertUrUpdate
+        DEALLOCATE C_InsertUrUpdate
+    END
+END');", cancellationToken);
+
+        // Trigger 2: Faturalar
+        await db.Database.ExecuteSqlRawAsync(@"
+EXEC(N'
+CREATE OR ALTER TRIGGER dbo.trg_Faturalar_Islem
+ON dbo.Faturalar
+AFTER INSERT, UPDATE, DELETE
+AS
+DECLARE
+--0 Insert, 1 update, 2 delete
+@Islem INT
+BEGIN
+    IF NOT EXISTS(SELECT * FROM INSERTED)
+        SET @Islem=2
+    ELSE
+    BEGIN
+        IF NOT EXISTS(SELECT * FROM DELETED)
+            SET @Islem=0
+        ELSE
+            SET @Islem=1
+    END
+    IF (@Islem=0 OR @Islem=1)
+    BEGIN
+        DECLARE C_InsertUrUpdate CURSOR FOR SELECT FaturaID, Tutar FROM inserted
+        DECLARE @FaturaID INT, @Tutar DECIMAL(18,2)
+        OPEN C_InsertUrUpdate
+        FETCH NEXT FROM C_InsertUrUpdate INTO @FaturaID, @Tutar
+        WHILE @@FETCH_STATUS = 0
+        BEGIN
+            INSERT INTO FaturaIslemListesi(FaturaID, IslemTipi, Tutar, IslemTarihi)
+            VALUES(@FaturaID, @Islem, @Tutar, GETDATE());
+            FETCH NEXT FROM C_InsertUrUpdate INTO @FaturaID, @Tutar
+        END
+        CLOSE C_InsertUrUpdate
+        DEALLOCATE C_InsertUrUpdate
+    END
+END');", cancellationToken);
+        // ===== Ders 12 sayfa 72-74: Ödeme tutarı audit trigger'ı =====
+        await db.Database.ExecuteSqlRawAsync(@"
+IF OBJECT_ID(N'dbo.OdemeAudit', N'U') IS NULL
+CREATE TABLE dbo.OdemeAudit (
+    AuditID INT IDENTITY(1,1) PRIMARY KEY,
+    OdemeID INT NOT NULL,
+    EskiTutar DECIMAL(18,2) NOT NULL,
+    YeniTutar DECIMAL(18,2) NOT NULL,
+    DegisimZamani DATETIME2 NOT NULL
+);
+
+EXEC(N'
+CREATE OR ALTER TRIGGER
+dbo.trg_Odemeler_TutarAudit
+ON dbo.Odemeler
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+   INSERT dbo.OdemeAudit
+   (
+     OdemeID,
+     EskiTutar,
+     YeniTutar,
+     DegisimZamani
+   )
+          SELECT
+            i.OdemeID,
+            d.Tutar,
+            i.Tutar,
+            SYSUTCDATETIME()
+          FROM inserted AS i
+          JOIN deleted AS d
+            ON d.OdemeID = i.OdemeID
+          WHERE i.Tutar <> d.Tutar;
+  END;');", cancellationToken);
+
 
         await EnsureFunctionsAsync(db, cancellationToken);
         await EnsureProceduresAsync(db, cancellationToken);
