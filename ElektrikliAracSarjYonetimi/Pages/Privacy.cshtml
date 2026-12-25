@@ -1,8 +1,40 @@
 ﻿@page
 @model PrivacyModel
 @{
-    ViewData["Title"] = "Privacy Policy";
+    ViewData["Title"] = "Gizlilik Politikası";
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+<section class="zes-page-banner">
+    <div class="container">
+        <h1 class="fw-bold mb-2">Gizlilik Politikası</h1>
+        <p class="text-light opacity-75 mb-0">YİM sisteminde hangi bilgilerin tutulduğu ve ne için kullanıldığı.</p>
+    </div>
+</section>
+
+<section class="zes-section">
+    <div class="container">
+        <div class="zes-card">
+            <p>Bu site, bir üniversite veritabanı dersi için hazırlanmış örnek bir projedir. Gerçek ödeme alınmaz.</p>
+
+            <h5 class="fw-bold mt-4">Tutulan bilgiler</h5>
+            <ul>
+                <li>Ad, soyad, telefon ve e-posta</li>
+                <li>Araç markası, modeli ve plakası</li>
+                <li>Şarj işlemleri, rezervasyonlar, ödemeler ve faturalar</li>
+                <li>Yorumlar, puanlar, destek talepleri ve öneriler</li>
+            </ul>
+
+            <h5 class="fw-bold mt-4">Kart bilgileri</h5>
+            <p>Kart numarasının tamamı ve CVV kodu saklanmaz. Yalnızca maskelenmiş kart numarası tutulur.</p>
+
+            <h5 class="fw-bold mt-4">Herkesin görebildiği bilgiler</h5>
+            <p>Yazdığınız yorumlar, verdiğiniz puan ve yorumda kullandığınız ad sitede herkese görünür.</p>
+
+            <h5 class="fw-bold mt-4">Çerezler</h5>
+            <p>Yorumlara verdiğiniz beğenileri hatırlamak için 30 gün süreli bir çerez, formların güvenliği için de geçici çerezler kullanılır. Reklam çerezi yoktur.</p>
+
+            <h5 class="fw-bold mt-4">İletişim</h5>
+            <p class="mb-0">Sorularınızı <a asp-page="/Destek">Destek sayfasından</a> iletebilirsiniz.</p>
+        </div>
+    </div>
+</section>

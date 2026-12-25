@@ -34,7 +34,11 @@ public class DestekModel : PageModel
         var (ok, msg) = await _servis.CreateSupportOrFeedbackAsync(TalepTuru, MesajMetni, ct);
         SonucBasarili = ok;
         SonucMesaji = msg;
-        if (ok) MesajMetni = string.Empty;
+        if (ok)
+        {
+            ModelState.Clear();
+            MesajMetni = string.Empty;
+        }
         Veri = await _servis.GetOverviewAsync(ct);
         return Page();
     }

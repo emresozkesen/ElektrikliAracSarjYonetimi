@@ -98,9 +98,12 @@ public class SistemVeriOzeti
     public IReadOnlyList<EnerjiTuketimi> EnerjiTuketimleri { get; set; } = [];
     public IReadOnlyList<TabloBilgiDto> TabloSemaListesi { get; set; } = [];
 
-    public int ToplamIstasyon => Istasyonlar.Count;
+    public int ToplamIstasyon => Istasyonlar.Count(i => i.IstasyonDurumu == "Aktif");
     public int ToplamMakine => Istasyonlar.Sum(i => i.Makineler.Count);
-    public int MusaitMakine => Istasyonlar.SelectMany(i => i.Makineler).Count(m => m.MakineDurumu == "Boş");
+    public int MusaitMakine => Istasyonlar
+        .Where(i => i.IstasyonDurumu == "Aktif")
+        .SelectMany(i => i.Makineler)
+        .Count(m => m.MakineDurumu == "Boş");
     public decimal ToplamEnerjiKWh => EnerjiTuketimleri.Sum(e => e.TuketilenEnerjiKWh);
 }
 
@@ -141,6 +144,7 @@ public class SarjVeriServisi
 
         var istasyonlar = istasyonRaw.Select(i =>
         {
+            // Hiç puan yoksa 0 gönderilir, sayfada "Puan yok" yazılır.
             var makineler = i.Makineler.Select(m => new MakineKartDto(
                 m.MakineID,
                 m.MakineKodu,
@@ -148,11 +152,11 @@ public class SarjVeriServisi
                 m.Urun?.UrunAdi ?? "Şarj Ünitesi",
                 m.Urun?.ElektrikTuru ?? "DC",
                 m.Urun?.SarjTipi?.SarjTipiAdi ?? "Hızlı Şarj",
-                m.Puanlamalar.Any() ? Math.Round(m.Puanlamalar.Average(p => p.Puan), 1) : 5.0
+                m.Puanlamalar.Any() ? Math.Round(m.Puanlamalar.Average(p => p.Puan), 1) : 0
             )).ToList();
 
             var tumPuanlar = i.Makineler.SelectMany(m => m.Puanlamalar).ToList();
-            var ortPuan = tumPuanlar.Any() ? Math.Round(tumPuanlar.Average(p => p.Puan), 1) : 4.9;
+            var ortPuan = tumPuanlar.Any() ? Math.Round(tumPuanlar.Average(p => p.Puan), 1) : 0;
             var yorumSayisi = i.Makineler.Sum(m => m.Yorumlar.Count);
 
             return new IstasyonKartDto(
@@ -171,13 +175,21 @@ public class SarjVeriServisi
                 yorumSayisi);
         }).ToList();
 
+        var simdi = DateTime.Now;
+        var bugun = simdi.Date;
+
+        // Yalnızca bugün geçerli olan tarifeler
         var tarifeler = await _db.EnerjiTarifeleri
+            .Where(t => t.BaslangicTarihi <= simdi && (t.BitisTarihi == null || t.BitisTarihi >= bugun))
             .AsNoTracking()
             .OrderBy(t => t.BirimFiyatKWh)
             .ToListAsync(ct);
 
+        // Yalnızca bugün geçerli olan kampanyalar
         var kampanyalar = await _db.Kampanyalar
-            .Include(k => k.Detaylar)
+            .Where(k => k.KampanyaDurumu == "Aktif" &&
+                        k.KampanyaBaslangicTarihi <= simdi &&
+                        k.KampanyaBitisTarihi >= bugun)
             .AsNoTracking()
             .SelectMany(k => k.Detaylar.DefaultIfEmpty(), (k, d) => new KampanyaKartDto(
                 k.KampanyaID,
@@ -189,6 +201,7 @@ public class SarjVeriServisi
                 d != null ? d.IndirimKuponKodu : null,
                 d != null ? d.IndirimOrani : 0m))
             .ToListAsync(ct);
+
 
         var urunler = await _db.Urunler
             .Include(u => u.SarjTipi)
@@ -217,8 +230,13 @@ public class SarjVeriServisi
             .ToListAsync(ct);
 
         var canliSarjlar = await _db.AracSarjTakip
-            .Include(t => t.SarjIslemi).ThenInclude(s => s!.Kullanici)
-            .Include(t => t.SarjIslemi).ThenInclude(s => s!.Arac)
+     .Where(t => t.SarjIslemi!.IslemDurumu == "Devam Ediyor")
+     .Where(t => !_db.AracSarjTakip.Any(d =>
+         d.SarjIslemiID == t.SarjIslemiID &&
+         (d.OlcumTarihi > t.OlcumTarihi ||
+          (d.OlcumTarihi == t.OlcumTarihi && d.TakipID > t.TakipID))))
+     .Include(t => t.SarjIslemi).ThenInclude(s => s!.Kullanici)
+.Include(t => t.SarjIslemi).ThenInclude(s => s!.Arac)
             .Include(t => t.SarjIslemi).ThenInclude(s => s!.Makine).ThenInclude(m => m!.Istasyon)
             .AsNoTracking()
             .OrderByDescending(t => t.OlcumTarihi)
@@ -240,12 +258,13 @@ public class SarjVeriServisi
                 t.TahminiTamamlanmaSuresi))
             .ToListAsync(ct);
 
+        // Süresi geçmemiş aktif rezervasyonlar, en yakın olan en üstte
         var rezervasyonlar = await _db.SarjRezervasyonlari
             .Include(r => r.Makine).ThenInclude(m => m!.Istasyon)
             .Include(r => r.Kullanici)
-            .OrderByDescending(r => r.BaslangicTarihi)
+            .Where(r => r.RezervasyonDurumu == "Aktif" && r.BitisTarihi > simdi)
+            .OrderBy(r => r.BaslangicTarihi)
             .AsNoTracking()
-            .Take(10)
             .ToListAsync(ct);
 
         var bakimlar = await _db.BakimKayitlari
@@ -254,13 +273,20 @@ public class SarjVeriServisi
             .AsNoTracking()
             .ToListAsync(ct);
 
-        var yorumlar = await _db.SarjMakinesiYorumlari
+        var tumYorumlar = await _db.SarjMakinesiYorumlari
             .Include(y => y.Kullanici)
             .Include(y => y.Makine).ThenInclude(m => m!.Istasyon)
             .OrderByDescending(y => y.YorumTarihi)
             .AsNoTracking()
-            .Take(30)
             .ToListAsync(ct);
+
+        // Her istasyonun en yeni 5 yorumu
+        var yorumlar = tumYorumlar
+            .GroupBy(y => y.Makine?.IstasyonID ?? 0)
+            .SelectMany(g => g.Take(5))
+            .OrderByDescending(y => y.YorumTarihi)
+            .ToList();
+
 
         var puanlar = await _db.SarjMakinesiPuanlamalari
             .AsNoTracking()
@@ -322,9 +348,30 @@ public class SarjVeriServisi
         if (bitis <= baslangic)
             return (false, "Bitiş tarihi başlangıç tarihinden sonra olmalıdır.");
 
+        if (baslangic < DateTime.Now)
+            return (false, "Geçmiş bir saate rezervasyon yapılamaz. Sayfayı yenileyip tekrar deneyin.");
+
+        if (bitis - baslangic > TimeSpan.FromHours(4))
+            return (false, "Bir rezervasyon en fazla 4 saat olabilir.");
+
         try
         {
             await DbSeeder.InitializeAsync(_db, ct);
+
+            var makine = await _db.SarjMakineleri
+                .Include(m => m.Istasyon)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(m => m.MakineID == makineId, ct);
+
+            if (makine is null)
+                return (false, "Seçilen şarj makinesi bulunamadı.");
+
+            if (makine.MakineDurumu == "Arızalı" || makine.MakineDurumu == "Bakımda")
+                return (false, "Bu makine arızalı veya bakımda olduğu için rezerve edilemez.");
+
+            if (makine.Istasyon?.IstasyonDurumu != "Aktif")
+                return (false, "Bu istasyon şu anda hizmet vermediği için rezervasyon yapılamaz.");
+
 
             var cakisma = await _db.SarjRezervasyonlari.AnyAsync(r =>
                 r.MakineID == makineId &&
@@ -358,12 +405,15 @@ public class SarjVeriServisi
     }
 
     public async Task<(bool Basarili, string Mesaj)> CreateSupportOrFeedbackAsync(
-        string tur,
-        string mesajMetni,
-        CancellationToken ct = default)
+     string tur,
+     string mesajMetni,
+     CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(mesajMetni))
             return (false, "Lütfen mesaj içeriğini doldurun.");
+
+        if (mesajMetni.Trim().Length > 1500)
+            return (false, "Mesajınız en fazla 1500 karakter olabilir.");
 
         try
         {
@@ -372,12 +422,14 @@ public class SarjVeriServisi
             if (kullanici is null)
                 return (false, "Kullanıcı kaydı bulunamadı.");
 
+            var destekNo = $"DST-{DateTime.Now:yyyyMMdd-HHmmss}-{Random.Shared.Next(100, 1000)}";
+
             if (tur == "destek")
             {
                 _db.MusteriHizmetleri.Add(new MusteriHizmeti
                 {
                     KullaniciID = kullanici.KullaniciID,
-                    DestekNo = $"DST-{DateTime.Now:yyyyMMdd}-{Random.Shared.Next(1000, 9999)}",
+                    DestekNo = destekNo,
                     DestekMetni = mesajMetni.Trim(),
                     DestekDurumu = "Açık"
                 });
@@ -394,12 +446,12 @@ public class SarjVeriServisi
 
             await _db.SaveChangesAsync(ct);
             return (true, tur == "destek"
-                ? "Destek talebiniz başarıyla alındı. Müşteri hizmetleri ekibimiz en kısa sürede dönüş yapacaktır."
+                ? $"Destek talebiniz alındı. Talep numaranız: {destekNo}"
                 : "Şikayet / öneri bildiriminiz başarıyla alındı. Değerli geri bildiriminiz için teşekkür ederiz.");
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            return (false, $"Kayıt sırasında hata oluştu: {ex.Message}");
+            return (false, "Mesajınız kaydedilemedi. Lütfen biraz sonra tekrar deneyin.");
         }
     }
 
@@ -412,6 +464,13 @@ public class SarjVeriServisi
     {
         var hasComment = !string.IsNullOrWhiteSpace(yorumMetni);
         var hasRating = puan is >= 1 and <= 5;
+
+        if (yorumMetni?.Trim().Length > 1000)
+            return (false, "Yorumunuz en fazla 1000 karakter olabilir.");
+
+        if (adSoyad?.Trim().Length > 80)
+            return (false, "Ad soyad en fazla 80 karakter olabilir.");
+
 
         if (!hasComment && !hasRating)
             return (false, "Lütfen en az bir yıldız puanı seçin veya yorum yazın.");
