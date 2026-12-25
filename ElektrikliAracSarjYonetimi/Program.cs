@@ -1,5 +1,6 @@
 using ElektrikliAracSarjYonetimi.Data;
 using ElektrikliAracSarjYonetimi.Services;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,7 +11,21 @@ Directory.CreateDirectory(keysDir);
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(keysDir));
 
-builder.Services.AddRazorPages();
+// Giriş sistemi: kullanıcı bilgisi şifreli bir çerezde tutulur.
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/Giris";
+        options.AccessDeniedPath = "/Giris";
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+    });
+
+// Yönetim sayfasını yalnızca yönetici açabilir.
+builder.Services.AddAuthorization(options =>
+    options.AddPolicy("YalnizcaYonetici", policy => policy.RequireRole("Yonetici")));
+
+builder.Services.AddRazorPages(options =>
+    options.Conventions.AuthorizePage("/Yonetim", "YalnizcaYonetici"));
 
 var resolvedConnection = DbSeeder.ResolveConnectionString(
     builder.Configuration.GetConnectionString("DefaultConnection"));
@@ -19,6 +34,7 @@ builder.Services.AddDbContext<SarjYonetimDbContext>(options =>
     options.UseSqlServer(resolvedConnection));
 
 builder.Services.AddScoped<SarjVeriServisi>();
+builder.Services.AddScoped<HesapServisi>();
 
 var app = builder.Build();
 
@@ -47,6 +63,7 @@ app.UseHttpsRedirection();
 
 app.UseRouting();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapStaticAssets();

@@ -204,7 +204,7 @@
 
                         <div class="d-flex justify-content-between align-items-center pt-3 border-top">
                             <div class="small">
-                                <span class="text-warning fw-bold">★ @ist.OrtalamaPuan.ToString("0.0")</span>
+                                <span class="text-warning fw-bold">★ @(ist.OrtalamaPuan > 0 ? ist.OrtalamaPuan.ToString("0.0") : "Puan yok")</span>
                                 <span class="text-muted">(@ist.YorumSayisi yorum • @bosSayisi müsait)</span>
                             </div>
                             <a asp-page="/Istasyonlar" asp-route-Il="@ist.Il" class="btn btn-sm btn-outline-primary rounded-pill fw-semibold">Detay &amp; Rezervasyon</a>
