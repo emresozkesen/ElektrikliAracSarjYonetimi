@@ -415,31 +415,36 @@ function initStationFilters() {
     const cityFilter = document.getElementById("filterIl");
     const typeFilter = document.getElementById("filterElektrik");
     const statusFilter = document.getElementById("filterDurum");
+    if (!cityFilter || !typeFilter || !statusFilter) return;
+
     const cards = document.querySelectorAll("[data-station-card]");
 
-    if (!cards.length) return;
-
-    const applyFilters = () => {
-        const il = cityFilter ? cityFilter.value : "";
-        const tur = typeFilter ? typeFilter.value : "";
-        const durum = statusFilter ? statusFilter.value : "";
-
+    // Makine durumu: sayfadaki kartları gizler / gösterir
+    const applyStatus = () => {
+        const durum = statusFilter.value;
         cards.forEach(card => {
-            const cardIl = card.getAttribute("data-il") || "";
-            const cardTurler = card.getAttribute("data-turler") || "";
-            const cardDurumlar = card.getAttribute("data-durumlar") || "";
-
-            const matchIl = !il || cardIl === il;
-            const matchTur = !tur || cardTurler.includes(tur);
-            const matchDurum = !durum || cardDurumlar.includes(durum);
-
-            card.style.display = (matchIl && matchTur && matchDurum) ? "" : "none";
+            const durumlar = (card.getAttribute("data-durumlar") || "").split(",");
+            card.style.display = (!durum || durumlar.includes(durum)) ? "" : "none";
         });
     };
 
-    [cityFilter, typeFilter, statusFilter].forEach(el => {
-        if (el) el.addEventListener("change", applyFilters);
-    });
+    // Şehir ve elektrik türü: sayfayı yeni filtreyle sunucudan tekrar ister
+    const reloadPage = () => {
+        const params = new URLSearchParams();
+        if (cityFilter.value) params.set("Il", cityFilter.value);
+        if (typeFilter.value) params.set("ElektrikTuru", typeFilter.value);
+        if (statusFilter.value) params.set("Durum", statusFilter.value);
+        const query = params.toString();
+        window.location.href = window.location.pathname + (query ? "?" + query : "");
+    };
+
+    cityFilter.addEventListener("change", reloadPage);
+    typeFilter.addEventListener("change", reloadPage);
+    statusFilter.addEventListener("change", applyStatus);
+
+    // Sayfa yenilenince seçili makine durumunu koru
+    statusFilter.value = new URLSearchParams(window.location.search).get("Durum") || "";
+    applyStatus();
 }
 
 function initCouponCopy() {

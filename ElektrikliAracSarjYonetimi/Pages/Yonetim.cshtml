@@ -125,7 +125,7 @@
                             <tbody>
                                 @if (Model.Veri.Rezervasyonlar.Any())
                                 {
-                                    @foreach (var r in Model.Veri.Rezervasyonlar)
+                                    @foreach (var r in Model.Veri.Rezervasyonlar.Take(10))
                                     {
                                         <tr>
                                             <td><strong>@(r.Makine?.MakineKodu ?? $"#{r.MakineID}")</strong></td>

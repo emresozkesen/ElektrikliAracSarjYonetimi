@@ -123,11 +123,11 @@
                                 <div class="p-3 rounded-3 bg-light border d-flex flex-wrap justify-content-between align-items-center gap-2">
                                     <div>
                                         <div class="fw-bold">@m.MakineKodu <span class="badge bg-secondary bg-opacity-10 text-dark">@m.ElektrikTuru</span></div>
-                                        <div class="small text-muted">@m.UrunAdi • ★ @m.OrtalamaPuan.ToString("0.0")</div>
+                                        <div class="small text-muted">@m.UrunAdi • ★ @(m.OrtalamaPuan > 0 ? m.OrtalamaPuan.ToString("0.0") : "Puan yok")</div>
                                     </div>
                                     <div class="d-flex align-items-center gap-2">
                                         <span class="status-pill @durumClass">@m.MakineDurumu</span>
-                                        @if (m.MakineDurumu == "Boş")
+                                        @if (m.MakineDurumu == "Boş" && ist.IstasyonDurumu == "Aktif")
                                         {
                                             <form method="post" asp-page-handler="RezerveEt" asp-route-Il="@Model.Il" asp-route-ElektrikTuru="@Model.ElektrikTuru" class="d-inline">
                                                 <input type="hidden" name="MakineID" value="@m.MakineID" />
@@ -150,10 +150,11 @@
                         <div class="pt-3 border-top">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <h6 class="fw-bold small text-uppercase text-muted mb-0">
-                                    Sürücü Yorumları (@istYorumlari.Count)
+                                    Sürücü Yorumları (@ist.YorumSayisi)
                                 </h6>
-                                <span class="small fw-bold text-warning">★ @ist.OrtalamaPuan.ToString("0.0") / 5.0</span>
+                                <span class="small fw-bold text-warning">★ @(ist.OrtalamaPuan > 0 ? ist.OrtalamaPuan.ToString("0.0") + " / 5.0" : "Puan yok")</span>
                             </div>
+                            
 
                             @if (istYorumlari.Any())
                             {
