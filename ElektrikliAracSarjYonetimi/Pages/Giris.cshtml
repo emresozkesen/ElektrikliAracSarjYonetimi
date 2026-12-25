@@ -1,0 +1,56 @@
+﻿@page
+@model ElektrikliAracSarjYonetimi.Pages.GirisModel
+@{
+    
+    ViewData["Title"] = "Giriş Yap";
+}
+<section class="zes-section">
+    
+    <div class="container" style="max-width: 460px;">
+        
+        <div class="zes-card">
+            
+            <h1 class="fs-3 fw-bold mb-3">Giriş Yap</h1>
+            
+            @if (Model.YetkiYok)
+            
+            {
+                
+                <div class="alert alert-warning rounded-3 small">Bu sayfayı yalnızca yönetici görebilir.</div>
+            
+            }
+            
+            <form method="post" asp-route-returnUrl="@Model.ReturnUrl" class="d-grid gap-3">
+                
+                <div asp-validation-summary="All" class="text-danger small"></div>
+                
+                <div>
+                    
+                    <label asp-for="Eposta" class="form-label small fw-bold">E-posta</label>
+                    
+                    <input asp-for="Eposta" type="email" class="form-control rounded-3" autocomplete="username" />
+                
+                </div>
+                
+                <div>
+                    
+                    <label asp-for="Sifre" class="form-label small fw-bold">Şifre</label>
+                    
+                    <input asp-for="Sifre" type="password" class="form-control rounded-3" autocomplete="current-password" />
+                
+                </div>
+                
+                <button type="submit" class="btn-zes-primary justify-content-center">Giriş Yap</button>
+            
+            </form>
+            
+            <p class="small text-muted mt-3 mb-0">
+                
+                Hesabınız yok mu? <a asp-page="/Kayit" asp-route-returnUrl="@Model.ReturnUrl">Kayıt olun</a>
+            
+            </p>
+        
+        </div>
+    
+    </div>
+</section>

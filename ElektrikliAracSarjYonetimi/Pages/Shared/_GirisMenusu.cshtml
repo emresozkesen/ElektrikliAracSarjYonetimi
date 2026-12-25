@@ -1,0 +1,18 @@
+﻿@if (User.Identity?.IsAuthenticated == true)
+{
+    
+    <span class="small fw-semibold text-nowrap">@User.Identity.Name</span>
+    
+    <form method="post" asp-page="/Giris" asp-page-handler="Cikis" class="d-inline">
+        
+        <button type="submit" class="btn btn-sm btn-outline-secondary rounded-pill px-3">Çıkış</button>
+    
+    </form>
+}
+else
+{
+    
+    <a asp-page="/Giris" class="btn btn-sm btn-outline-primary rounded-pill px-3">Giriş</a>
+    
+    <a asp-page="/Kayit" class="btn btn-sm btn-link text-nowrap">Kayıt Ol</a>
+}
